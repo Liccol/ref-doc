@@ -1,0 +1,163 @@
+{
+  "date": "2026-11-26",
+  "model": "DeepSeek V4.1",
+  "branch": "workspace/v030-dsv41-weight-update-fixes",
+  "commits": {
+    "vllm": "7b1e29f91c122124c45d1b934f7fd94027e368b9",
+    "vllm-ascend": "a797c08fa1baaeec179ec4b084ff1364c0e068ed"
+  },
+  "bases": {
+    "vllm": "ced6857afa0ea7b2e3f0846a62e1394e90f15607",
+    "vllm-ascend": "c05c5d17991e5d722fec852a922d81303f704fe9"
+  },
+  "main_e2e_commit": "b54afa62e8554caee22715d90ffe6a018d541b42",
+  "model_config": {
+    "text_layers": 4,
+    "experts": 8,
+    "vision_layers": 2,
+    "mtp_layers": 0,
+    "dtype": "bfloat16",
+    "cpu_offload": true,
+    "engram_shape": [
+      986214,
+      256
+    ],
+    "payload_tensors": 224,
+    "config_sha256": "24844b36295ef894f47406020799da4b09f76618bbec6d36447072dad6cce677",
+    "index_sha256": "4c3dd4a39342010bb5ac3740b73fe71c2575deb71feb37e713d9da4f6e9e6b5f"
+  },
+  "identity_checks": {
+    "before_and_after": true,
+    "before_every_case": true,
+    "both_repositories_clean": true,
+    "production_blob_bytes": true,
+    "main_helper_files": 53,
+    "adapter_files": 5
+  },
+  "ascend_ut": {
+    "tests": 460,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 5,
+    "passed": 455,
+    "junit_sha256": "e63721d0a114ed718467992b769d25378a1666a41517d23d15940756b1795d4a"
+  },
+  "ascend_skips": [
+    {
+      "count": 1,
+      "reason": "Existing OOT cudagraph_mode unsupported case"
+    },
+    {
+      "count": 2,
+      "reason": "Existing CANN 8.5 register_kernels SoC guard"
+    },
+    {
+      "count": 2,
+      "reason": "Existing 310P-only cases"
+    }
+  ],
+  "vllm_ut": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 1,
+    "junit_sha256": "d373e744ff39fedd88bba9b4651828b46f4e7ac1b593defb37eff61e612b16f5",
+    "deselected": 47
+  },
+  "e2e": [
+    {
+      "case": "deepseek_v41-hccl-packed",
+      "status": "passed",
+      "exit_code": 0,
+      "process_seconds": 138.09,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1,
+      "junit_sha256": "5ad10267808037b7950ffb740422b0a14abbd96a31d2ba4b17ed4dea2ba178bd"
+    },
+    {
+      "case": "deepseek_v41-hccl-unpacked",
+      "status": "passed",
+      "exit_code": 0,
+      "process_seconds": 135.09,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1,
+      "junit_sha256": "2253c99495c5e06c571bcae523bbb7f6ca08365f07211a6619f1e42ac44714ba"
+    },
+    {
+      "case": "deepseek_v41-ipc-packed",
+      "status": "passed",
+      "exit_code": 0,
+      "process_seconds": 183.15,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1,
+      "junit_sha256": "2bc592bd585f86ae1a0a5fb79b38653d02acfca2fbb8ea5e58be72846cb0a25c"
+    },
+    {
+      "case": "deepseek_v41-ipc-unpacked",
+      "status": "passed",
+      "exit_code": 0,
+      "process_seconds": 175.16,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1,
+      "junit_sha256": "332012c998b582a2dc2d593fe83c087c4dbad4b79322cb4b868c0c500645e3bb"
+    }
+  ],
+  "oracle": {
+    "reference": "independent normal checkpoint load",
+    "initial_dummy_signature_differs": true,
+    "update_rounds": 2,
+    "exact_text_and_token_logprobs": true,
+    "fixed_payload_each_round": true
+  },
+  "default_repeatability": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 1,
+    "junit_sha256": "8d7c21f9c2cb0ad51b6bc53de0e69a4202530609ae85b83dd1af6ee92d5c0183",
+    "signature_equal": [
+      true,
+      true,
+      true
+    ],
+    "worker_block_size": 128,
+    "long_kv_index_swa_block_size": 128,
+    "compressor_state_block_size": 32
+  },
+  "limitations": [
+    "Four-layer generated BF16 weights; no full-model accuracy claim",
+    "Fixed incoming Engram payload does not validate replacing arbitrary rows/scales"
+  ],
+  "remote_branches": {
+    "vllm": {
+      "url": "https://github.com/Liccol/vllm/tree/workspace/v030-dsv41-weight-update-fixes",
+      "verified_head": "7b1e29f91c122124c45d1b934f7fd94027e368b9"
+    },
+    "vllm-ascend": {
+      "url": "https://github.com/Liccol/vllm-ascend/tree/workspace/v030-dsv41-weight-update-fixes",
+      "verified_head": "a797c08fa1baaeec179ec4b084ff1364c0e068ed"
+    }
+  },
+  "static_checks": {
+    "ascend_ruff_check_format": "passed",
+    "ascend_codespell_typos_clang_markdown_actionlint": "passed",
+    "vllm_changed_python_ruff_check_format": "passed",
+    "report_markdown": "passed",
+    "full_format_ci": "incomplete; Windows local hook execution paths; Linux tool download/repository fetch blocked",
+    "remote_ci": "not claimed"
+  }
+}
