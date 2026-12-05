@@ -1,9 +1,10 @@
 # Weight transfer 文档
 
-- [RFC 调研](rfc_research/)：vllm 与 vllm-ascend 权重更新的差距分析、任务拆分与 E2E 测试分析，截至 2026-12-03。
+- [RFC 调研](rfc_research/README.md)：vllm 与 vllm-ascend 权重更新的差距分析、任务拆分与 E2E 测试分析。
+  - [短期任务清单（2026-12-05）](rfc_research/vLLM-Ascend权重更新短期任务清单-20261205.md)：本轮确认的 9 项工作、短期交付、相关 PR / Issue、推进依赖与验收要求。
   - [vLLM-Ascend 权重更新能力差距与 RFC 及 PR 清单](rfc_research/vLLM-Ascend权重更新能力差距与RFC及PR清单-20261203.md)：Ascend 能力缺口（A1–A12）、对应 RFC 及已有 PR 状态；新增与修正内容以【12-03 增补】标注。
-  - [vLLM-Ascend 权重更新工作拆分表](rfc_research/vLLM-Ascend权重更新工作拆分表-20261203.md)：24 项工作的三列拆分表（工作内容 / 相关 RFC / vllm-ascend 是否有在做）。
-  - [vLLM-Ascend 权重更新任务拆解](rfc_research/vLLM-Ascend权重更新任务拆解-20261203.md)：24 项逐项展开的功能说明、子任务、验收标准与依赖。
+  - [vLLM-Ascend 权重更新工作拆分表](rfc_research/vLLM-Ascend权重更新工作拆分表-20261203.md)：8 个领域的工作内容、相关 RFC 与现有开发。
+  - [vLLM-Ascend 权重更新任务拆解](rfc_research/vLLM-Ascend权重更新任务拆解-20261203.md)：8 个领域的子任务、验收标准与依赖。
   - [vllm-ascend 权重更新 E2E 流程精简方案](rfc_research/vllm-ascend权重更新E2E流程精简方案-20261203.md)：权重更新 E2E 用例的执行流程、重复耗时点与精简做法。
   - [vllm-ascend 权重更新用例清单与 CI 实测耗时](rfc_research/vllm-ascend权重更新用例清单与CI实测耗时-20261203.md)：main 分支上按低精/草稿/减层、IPC/HCCL、packed/unpacked 区分的用例清单，以及两个已合入 PR 的 CI 耗时。
 - [DeepSeek V4.1 v0.30 权重更新测试与修复报告](reports/deepseek-v41-v030-validation-2026-11-26.md)：独立修复分支、配套 commit、四套 E2E、UT 结果及验证边界；报告版本 **v1.0.0**。
