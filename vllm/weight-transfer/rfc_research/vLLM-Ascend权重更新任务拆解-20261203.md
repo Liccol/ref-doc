@@ -4,40 +4,192 @@
 
 **【12-05 更新】**12-05 复查了全部 24 项涉及的 PR 状态和 12-03 之后的新增项，变化写在各节的现状和子任务里。新增子任务 17 条（1.8、3.6、8.8、12.8、14.14 至 14.16、15.10、15.11、16.9、17.9、19.8、20.6、22.5、23.4、24.5、24.6）。差距清单一侧同步到 A13。
 
-**优先级口径**（沿用 #22836 与 #19613 的排序）：P1 = BF16 主线；P2 = 草稿/投机；P3 = 低精/在线量化；横切 = 不单独排期，但必须作为其他项的验收前置；继承 = 随配套升级带入，只需验证。
+**分层。**（12-05 新增）任务按“领域 → 领域内工作项（1–24）→ 子任务（N.M）”三层组织。领域是分发单元：一个领域对应一个小组，有独立的目标、关键路径和出口标准；工作项编号与子任务编号全部保持不变，本文与其他文档里的“第 N 项”“N.M”引用继续有效。
 
-## 0 总览
+**优先级口径**（沿用 #22836 与 #19613 的排序）：P1 = BF16 主线；P2 = 草稿/投机；P3 = 低精/在线量化；横切 = 不单独排期，但必须作为其他项的验收前置（**【12-05 更新】**按领域分发后横切项有了归属：第 3、24 项由 D2 承担，第 16 项由 D4 承担，第 15 项由 D6 承担，不再是无人认领的前置）；继承 = 随配套升级带入，只需验证。
 
-| # | 工作项 | 优先级 | 类型 | 主跟踪 RFC |
-| --- | --- | --- | --- | --- |
-| 1 | BF16 Direct 基础收尾 | P1 | Ascend 适配 | #22836 |
-| 2 | fused MC2 / MegaMoE 专家 Direct | P1 | Ascend 适配 | #22836 |
-| 3 | Direct 后运行时布局保持契约 | 横切 | 验收契约 | #22836 |
-| 4 | DeepSeek V4/V4.1 后处理 | P1 | Ascend 适配 | #22836 |
-| 5 | Step5 生命周期与 IPC 覆盖 | P1 | Ascend 适配 | #22836 |
-| 6 | Kimi / GLM 后处理 | P1 | Ascend 适配 | #22836 |
-| 7 | 其余 BF16 模型扩散 | P1 | Ascend 适配 | #22836 |
-| 8 | 测试：packed 解除 skip、目录迁移 | P1 | 测试 | #12073 / #24085 |
-| 9 | LoadPlan 数据面（含 M2N） | P1 | 性能/分布式 | #22836（M2N 无专门 RFC） |
-| 10 | 多来源 broadcast | 按需 | 性能/分布式 | #9406 |
-| 11 | HIXL / RDT pull 数据面 | 按需 | 新数据面 | 无 |
-| 12 | NPU IPC 上游复用与 typed handle | P1 | 继承+适配 | #22836 |
-| 13 | 配套升级继承清单 | 继承 | 继承 | 配套工作 |
-| 14 | 草稿模型更新 | P2 | Ascend 适配 | #22836 |
-| 15 | Sleep/Wake 与权重更新交叉 | 横切 | Sleep 适配 | #22572 |
-| 16 | EPLB 重平衡后的权重更新 | 横切 | 调研+适配 | #20602 |
-| 17 | 在线量化 / 低精 Direct | P3 | Ascend 适配 | #22067 |
-| 18 | Direct + LoRA / 在线 adapter | 按需 | 调研 | #23427 |
-| 19 | 事务性更新：有界等待 / abort / 重试 | 按需 | 调研 | #16322 |
-| 20 | 离线 reload / staging / 版本校验 | 按需 | 调研 | 无 |
-| 21 | Preload / 权重 cache | 按需 | 相邻能力 | #19497 |
-| 22 | Sparse HCCL / sparse_disk | 按需 | 继承 | #9406 |
-| 23 | ModelExpress / Connex NPU 可用性 | 按需 | 调研 | 无 |
-| 24 | Weight Checker / finish baseline | 继承 | 继承 | #16322 |
+## 0.1 领域划分（12-05 新增）
+
+按技术栈与交付边界划分 8 个领域。领域内再细分到工作项与子任务；子任务总数 167 条（表格型 125 条、文字型 42 条）。
+
+| 领域 | 名称 | 包含项 | 子任务数 | 建议规模 | 启动建议 |
+| --- | --- | --- | --- | --- | --- |
+| D1 | BF16 Direct 主线与模型适配 | 1、2、4、5、6、7 | 39 | 2–3 人 | 立即启动，主线 |
+| D2 | 校验、测试与配套继承 | 3、8、13、24 | 23 | 1–2 人 | 立即启动，探针先行 |
+| D3 | 数据面与传输协议 | 9、10、11、12、22 | 32 | 2 人 | 立即启动，节奏受配套影响 |
+| D4 | 专家放置与重平衡（EPLB） | 16 | 9 | 1 人 | 可延后，与 D1 协同 |
+| D5 | 草稿模型与投机解码 | 14 | 16 | 1–2 人 | P2，依赖 D1/D2 |
+| D6 | Sleep/Wake 与资源生命周期 | 15、21 | 16 | 1–2 人 | 15.10 立即，其余按 W 排期 |
+| D7 | 低精量化与 adapter | 17、18 | 14 | 1 人 | P3，17 优先、18 按需 |
+| D8 | 控制面与分发后端 | 19、20、23 | 18 | 1 人 | 按需，先做 23.4 |
+| — | 合计 | 24 项 | 167 | — | — |
+
+**领域间依赖。**
+
+```
+D2（探针 / 用例 / 回归）──→ D1、D3、D4、D5、D7 的每条 Direct 路径都要带布局断言
+D1（BF16 主线）──────────→ D4（MoE 放置）、D5（draft 用 target 基线）、D7（7.5 绕过 loader 清单）
+D7（低精）──────────────→ D6（15.10 需要 MXFP8 / MXFP4 验证模型）
+D5 ←→ D6（14.11 与 15.6 的通信域清理是同一件事）
+配套升级（#24529 起）────→ D2 的 13.1、D3 的 9.5、D8 的 19.1
+```
+
+分发时先启动 D2（探针先行）与 D1（主线），D3 随配套节奏推进；D4、D5、D6、D7 依上表依赖排队，D8 按需立项。
+
+## 0.2 领域内执行顺序与分发（12-05 新增）
+
+### D1 · BF16 Direct 主线与模型适配（项 1、2、4、5、6、7｜39 条子任务｜2–3 人）
+
+**目标。**把 Direct Weight Reload 在 Ascend 上从“只在各 task commit 上验证”推进到最新 head 可评审、可回归，并在已定位模型（Qwen / DeepSeek / Step5 / Kimi / GLM）上完成四条传输路径验收与性能基准。
+
+**技能画像。**vllm-ascend 模型层权重加载、MoE 后处理（fused MC2 / MegaMoE）、NPU 图回放与 checkpoint view。
+
+**关键路径（串行）。**1.8 解冲突 → 1.2 配套策略 → 1.3 最新 head 四路径验收 → 1.4 性能基准；2.1 解冲突 → 2.2 与 #22615 去重 → 2.3 补 packed → 2.4 契约断言。
+
+**可并行。**4.x（DeepSeek / Engram）、5.x（Step5）、6.x（Kimi / GLM）在 1.3 之后可并行；7.x 扩散按 7.4 的业务顺序排。
+
+**跨领域依赖。**前置 D2 的 8.1 / 8.2（packed 解除 skip）与 3.x 探针；1.2 的配套策略决定 D3 的 9.2 能否按 LoadPlan 接入；4.6 的上游同类修复已定位到个人仓 aoshen02/vllm#235。
+
+**出口标准。**1.3 与 1.4 齐备（两仓 SHA、模型规模、硬件、执行模式、结果、耗时 / 峰值内存 / 传输字节数）；#22615 与 #23430 均无冲突且状态可评审。
+
+### D2 · 校验、测试与配套继承（项 3、8、13、24｜23 条子任务｜1–2 人）
+
+**目标。**把“更新是否正确”变成可重复执行的机器判定：布局不变量探针、packed 用例解除 skip、finish baseline 校验，以及配套落地后的全量回归与继承清单标注。
+
+**技能画像。**测试框架与 CI 调度、探针与断言设计、参数级完整性校验。
+
+**关键路径（串行）。**3.1 盘点布局改写点 → 3.2 通用探针 → 3.5 写入 #22836 合入门槛；8.1 逐条消除 packed skip → 8.2 启用 Direct packed 用例 → 8.4 目录一次到位。
+
+**可并行。**24.x（Weight Checker）与 13.x（配套继承）的节奏由配套决定，可与 3.x / 8.x 并行；8.6 runner 标签、8.7 验收记录格式相对独立。
+
+**跨领域依赖。**向 D1 / D3 / D4 / D5 / D7 提供探针与用例，是其他领域的验收前置；13.2 的继承清单要由各领域各自认领对应行。
+
+**出口标准。**3.5 已写入 #22836；packed 无 skip 且 Direct 枚举生效；13.1 在配套 commit 上跑通完整 weight-transfer 回归。
+
+### D3 · 数据面与传输协议（项 9、10、11、12、22｜32 条子任务｜2 人）
+
+**目标。**把 HCCL / IPC 两条现有数据面对齐上游复用结构，并接入 LoadPlan、M2N protocol v3、RDT pull、sparse 等新数据面。
+
+**技能画像。**HCCL / NPU IPC 通信、LoadPlan 计划层与 staging 分类、M2N 协议与 trainer 布局。
+
+**关键路径（串行）。**9.1 三条 M2N 草案去重 → 9.5 对齐 protocol v3 → 9.2 HCCL receive 接入 plan_loads → 9.4 Qwen dense→MoE 原型；12.1 解冲突 → 12.4 packed chunk 协议 → 12.5 typed handle。
+
+**可并行。**9.x（LoadPlan + M2N）与 12.x（IPC 复用）可由两人分头推进；11.x（HIXL / RDT）、22.x（sparse）、10.x（多来源 broadcast）按需立项。
+
+**跨领域依赖。**前置 D2 的 3.x 探针；9.2 需要 D1 先定 #22615 拒绝 `use_load_plan=True` 的处理；9.5 依赖配套（#71384 晚于 `c410543d9f`）。
+
+**出口标准。**HCCL 在 LoadPlan 下 BF16 dense / MoE 通过冷参考对照，给出 direct / fallback 字节比例与性能分解；M2N 在 v3 下与 LoadPlan 共用一套验收。
+
+### D4 · 专家放置与重平衡（EPLB）（项 16｜9 条子任务｜1 人）
+
+**目标。**保证 EPLB 重平衡或容错缩容之后，Direct 更新写入的是当前物理放置，避免被移动的槽位静默持有错误专家。
+
+**技能画像。**EPLB 调度与专家放置、MoE `weight_loader` 映射、异步 drain 语义。
+
+**关键路径（串行）。**16.1 接口对齐（以 #24393 合入后的 main 为准）→ 16.2 复现 → 16.3 放置映射移植 → 16.4 fused MC2 / MegaMoE 路径。
+
+**可并行。**16.7 跟踪上游三条取向、16.8 RFC 归属可先行；16.6 的完整性检查口径依赖 D2。
+
+**跨领域依赖。**依赖 D1 的 2.x（MegaMoE 专家路径）与 D2 的 3.x 探针；16.5 的 drain 要求所有 EP rank 同时进入更新，需与 D3 的通信路径一起验证。
+
+**出口标准。**重平衡后在四条传输路径上更新，每个槽位持有正确专家，输出与冷启动一致。
+
+### D5 · 草稿模型与投机解码（项 14｜16 条子任务｜1–2 人）
+
+**目标。**让 draft（MTP / EAGLE / DSpark）与 target 同步更新，覆盖 HCCL / IPC / packed / disk 四类入口，并定下独立重载草稿的 RPC 契约。
+
+**技能画像。**投机解码与 draft 图、per-graph 通信域、disk reload 与 draft checker。
+
+**关键路径（串行）。**14.14 / 14.15 先定契约入口（上游 #71567 / #71542）→ 14.5 #24325 合入 → 14.6 #24307 合入 → 14.1 / 14.2 / 14.3 回归解除 skip。
+
+**可并行。**14.7 draft checker、14.8 多 worker reset、14.9 split-load 调研可并行，均属调研性质；14.11 通信域清理与 D6 的 15.6 是同一件事，建议同一人。
+
+**跨领域依赖。**前置 D2 的 8.1（packed）；14.16 与 D3 的 sparse 路径一起看；14.12 的 L2 wake 与 D6 的 sleep 语义相关。
+
+**出口标准。**draft 在 HCCL / IPC × unpacked / packed 上通过；disk reload 后 draft 与 target 同步；A→B→A 与冷启动一致。
+
+### D6 · Sleep/Wake 与资源生命周期（项 15、21｜16 条子任务｜1–2 人）
+
+**目标。**补齐 sleep / wake 与权重更新的交叉面（W7 connector 契约、W8 loader 钩子、W9 主机备份），并修掉已确认的量化模型 level-2 wake 后原生 reload 失效（差距清单 A13）。
+
+**技能画像。**sleep-mode 与内存 offload、loader 与 KV connector 生命周期、HCCL 通信器释放。
+
+**关键路径（串行）。**15.10（A13，已被 #22572 评论点名，最高优先）→ 15.1 / 15.2（W8 loader 钩子）→ 15.3（W7 connector 契约）；15.11 先确认是否仍复现。
+
+**可并行。**15.4（W9）、15.5（HCCL 通信器释放）、15.7（tag 覆盖）、15.8（inert flags）可并行；21.x（Preload）同属资源生命周期，但排期独立。
+
+**跨领域依赖。**15.10 需要 D7 提供 MXFP8 / MXFP4 验证模型；15.6 与 D5 的 14.11 是同一件事；W7 目前无负责人，需先指派。
+
+**出口标准。**更新前后的 sleep / wake 流程中 loader 与 connector 状态被正确暂停和恢复；权重更新后不服务陈旧 KV；A13 有独立 issue 与验收记录。
+
+### D7 · 低精量化与 adapter（项 17、18｜14 条子任务｜1 人）
+
+**目标。**让在线量化（MXFP8 / SFA / MLA）与 LoRA / adapter 在 Direct 下被正确刷新，量化 scale 与图输入不失效。
+
+**技能画像。**量化 kernel 的 storage / scale 消费路径、graph 输入绑定、LoRA 与 adapter 版本语义。
+
+**关键路径（串行）。**17.1 四条在途 PR 按依赖顺序合入 → 17.3 模型类标记审计 → 17.5 kernel 消费路径适配 → 17.6 两条路径分别验收。
+
+**可并行。**17.2 #22712 去向、17.4 compile cache 因子、17.7 不恢复已撤下扩展可并行；18.x（LoRA）整体按需，不阻塞 17.x。
+
+**跨领域依赖。**17.3 的审计依赖 D1 的 7.5（loader 绕过清单）；17.9 为 D6 的 15.10 提供验证模型；scale 张量替换类问题（上游 #71541）要纳入 D2 的 3.6。
+
+**出口标准。**预量化 checkpoint 更新与 BF16 在线量化更新各自通过冷参考对照；未标记而实际绕过 loader 的模型类清单为空。
+
+### D8 · 控制面与分发后端（项 19、20、23｜18 条子任务｜1 人）
+
+**目标。**补齐更新事务语义（有界等待 / abort / 重试 / 版本）、离线与 staging 场景，以及 NPU 可用的权重分发后端探测。
+
+**技能画像。**控制面与 RPC、存储与分发后端、容错与版本语义。
+
+**关键路径（串行）。**23.4（#71858 / #71809 可用性三选一，成本低、结论价值高）→ 19.1 状态字段梳理（等 #71907 / #71917 去向）→ 20.2 缓存语义适用性。
+
+**可并行。**19.x、20.x、23.x 互不阻塞；19.2 的有界等待与 D3 的 HCCL init 相关。
+
+**跨领域依赖。**19.7 与 D2 的 24.x 联动；20.4 的 trainer 托管 pause 影响 D3 的 HCCL init；13 的继承清单里 #70674 / #69034 两行需与本领域对齐。
+
+**出口标准。**每个子项给出“立项 / 不立项”的明确结论，不阻塞 D1–D3 主线。
+
+## 0.3 总览（按领域分组）
+
+| 领域 | # | 工作项 | 优先级 | 类型 | 主跟踪 RFC |
+| --- | --- | --- | --- | --- | --- |
+| **D1** | | | | | |
+| D1 | 1 | BF16 Direct 基础收尾 | P1 | Ascend 适配 | #22836 |
+| D1 | 2 | fused MC2 / MegaMoE 专家 Direct | P1 | Ascend 适配 | #22836 |
+| D1 | 4 | DeepSeek V4/V4.1 后处理 | P1 | Ascend 适配 | #22836 |
+| D1 | 5 | Step5 生命周期与 IPC 覆盖 | P1 | Ascend 适配 | #22836 |
+| D1 | 6 | Kimi / GLM 后处理 | P1 | Ascend 适配 | #22836 |
+| D1 | 7 | 其余 BF16 模型扩散 | P1 | Ascend 适配 | #22836 |
+| **D2** | | | | | |
+| D2 | 3 | Direct 后运行时布局保持契约 | 横切 | 验收契约 | #22836 |
+| D2 | 8 | 测试：packed 解除 skip、目录迁移 | P1 | 测试 | #12073 / #24085 |
+| D2 | 13 | 配套升级继承清单 | 继承 | 继承 | 配套工作 |
+| D2 | 24 | Weight Checker / finish baseline | 继承 | 继承 | #16322 |
+| **D3** | | | | | |
+| D3 | 9 | LoadPlan 数据面（含 M2N） | P1 | 性能/分布式 | #22836（M2N 无专门 RFC） |
+| D3 | 10 | 多来源 broadcast | 按需 | 性能/分布式 | #9406 |
+| D3 | 11 | HIXL / RDT pull 数据面 | 按需 | 新数据面 | 无 |
+| D3 | 12 | NPU IPC 上游复用与 typed handle | P1 | 继承+适配 | #22836 |
+| D3 | 22 | Sparse HCCL / sparse_disk | 按需 | 继承 | #9406 |
+| **D4** | | | | | |
+| D4 | 16 | EPLB 重平衡后的权重更新 | 横切 | 调研+适配 | #20602 |
+| **D5** | | | | | |
+| D5 | 14 | 草稿模型更新 | P2 | Ascend 适配 | #22836 |
+| **D6** | | | | | |
+| D6 | 15 | Sleep/Wake 与权重更新交叉 | 横切 | Sleep 适配 | #22572 |
+| D6 | 21 | Preload / 权重 cache | 按需 | 相邻能力 | #19497 |
+| **D7** | | | | | |
+| D7 | 17 | 在线量化 / 低精 Direct | P3 | Ascend 适配 | #22067 |
+| D7 | 18 | Direct + LoRA / 在线 adapter | 按需 | 调研 | #23427 |
+| **D8** | | | | | |
+| D8 | 19 | 事务性更新：有界等待 / abort / 重试 | 按需 | 调研 | #16322 |
+| D8 | 20 | 离线 reload / staging / 版本校验 | 按需 | 调研 | 无 |
+| D8 | 23 | ModelExpress / Connex NPU 可用性 | 按需 | 调研 | 无 |
 
 ---
 
-## 1 BF16 Direct 基础收尾（P1）
+## 1 BF16 Direct 基础收尾（P1 · D1）
 
 **做什么。** Direct Weight Reload（vLLM #54477）的核心是：更新时不重新分配参数 storage，而是把每个参数 view 回 checkpoint 布局，让 loader 直接写入原地址，finish 时重跑 `process_weights_after_loading` 恢复运行时布局；派生值留在原地址，已捕获的图可以继续回放。相比 layerwise reload，省掉整层重建和图重捕获。Ascend 侧需要在 NPU 上把这条生命周期跑通：transport 绑定 worker 设备、HCCL 初始化与 metadata 复用、IPC 有界导出/导入、强制 NZ 权重的 staging adapter、checkpoint sources 保留、profiling embedding 输入对齐。
 
@@ -62,7 +214,7 @@
 
 ---
 
-## 2 fused MC2 / MegaMoE 专家 Direct（P1）
+## 2 fused MC2 / MegaMoE 专家 Direct（P1 · D1）
 
 **做什么。** fused MC2（`enable_fused_mc2=1`）要求专家权重保持 NZ 分配且地址不变；MegaMoE（`=2`）要求图引用的 expert-list tensor 被原位 refill。两者都不能走通用 ND checkpoint view，需要 Ascend 提供 checkpoint view 或 staging：当 local gate/up shard 到齐就 refill `w13_weight`，down shard 到齐就 refill `w2_weight`，refill 后释放 staging；同一轮里参数已 refill 后再到的 shard 视为错误。
 
@@ -86,7 +238,7 @@
 
 ---
 
-## 3 Direct 后运行时布局保持契约（横切）
+## 3 Direct 后运行时布局保持契约（横切 · D2）
 
 **做什么。** 这不是功能，而是一条不变量：Direct 更新前后，每个 runtime tensor 的 `data_ptr`、stride、物理布局（NZ/padding/转置）都必须一致，且原图回放结果正确。上游 ROCm 的 #71171 给出了反例：begin 把参数 view 回密集布局，finish 重跑后处理却跳过了重 padding，结果是 `data_ptr` 不变而 stride 变密，图按旧 stride 读密集字节，输出静默错误（Qwen3-30B-A3B 上 logprob 偏差 6.35 nats/token）。eager 模式下结果正确，所以只跑 eager 的测试发现不了。
 
@@ -105,7 +257,7 @@
 
 ---
 
-## 4 DeepSeek V4 / V4.1 后处理（P1）
+## 4 DeepSeek V4 / V4.1 后处理（P1 · D1）
 
 **做什么。** 两个已定位的问题：① BF16 `wo_a` 在后处理中被重新赋值为 2D→3D storage（`linear.py:118`），Direct 后实际读取的 runtime tensor 与参数脱钩；② Engram loader 不消费传入的 `loaded_weight`，而是读取绑定 checkpoint（`embedding.py:406`），导致 host-offload 下的权重更新被忽略。另外 DeepSeek V4.1 验证至今固定 Engram 表值，表值更新没有被验证过。
 
@@ -128,7 +280,7 @@
 
 ---
 
-## 5 Step5 生命周期与 IPC 覆盖（P1）
+## 5 Step5 生命周期与 IPC 覆盖（P1 · D1）
 
 **做什么。** Step5 的融合 QKV/indexer 投影由 7 类 checkpoint shard 跨多个传输 chunk 组成。Direct 要求每轮更新开始时清一次上一轮的 shard bookkeeping，并在后处理转换前拒绝不完整的 shard 组，否则上一轮残留会掩盖本轮缺 shard。#23828 在模型侧暴露 begin/reset 与 finish/validate 钩子，在 Ascend worker 侧围绕继承的 vLLM reload 生命周期调用它们。
 
@@ -151,7 +303,7 @@
 
 ---
 
-## 6 Kimi / GLM 后处理（P1）
+## 6 Kimi / GLM 后处理（P1 · D1）
 
 **做什么。** Kimi KDA 注意力权重在 NPU 上需要重打包（repack），Direct 后要保证重打包结果被刷新；GLM-5.3-Flash MTP loader 在每次 `load_weights()` 后就校验 draft 层完整性，流式更新分批到达时第一批会被误判为不完整。
 
@@ -169,7 +321,7 @@
 
 ---
 
-## 7 其余 BF16 模型扩散（P1，按需排序）
+## 7 其余 BF16 模型扩散（P1，按需排序 · D1）
 
 **做什么。** 把 Direct 从已验证的 Qwen/DeepSeek/GLM/Kimi/Step5 推广到 vllm-ascend 支持的其他 BF16 模型。上游 tracker 的做法是 F14"大模型扫描"：用同一 harness 跑 layerwise→direct，比较每个 tensor 与冷启动差异，再逐个修复。
 
@@ -187,7 +339,7 @@
 
 ---
 
-## 8 测试：packed 解除 skip、目录迁移（P1）
+## 8 测试：packed 解除 skip、目录迁移（P1 · D2）
 
 **做什么。** 当前 Qwen 回归只对 unpacked 枚举 Direct（`case.py:480`），packed 共享一个 skip（`case.py:311`），DeepSeek draft 测试整个模块跳过。测试目录正在按 RFC #24085 重排为镜像源码树。
 
@@ -206,7 +358,7 @@
 
 ---
 
-## 9 LoadPlan 数据面（含 M2N）（P1）
+## 9 LoadPlan 数据面（含 M2N）（P1 · D3）
 
 **做什么。** LoadPlan（vLLM RFC #64418）让 loader 先推导出"每个权重写到哪个运行时目标"的计划，接收端按计划把权重分三类处理：可直接写入模型内存的 direct receive、需要本地复制或 cast 的 staging、必须走原 loader 的流式加载。好处是避免每个 backend 手写分片逻辑，并能统计 direct/fallback 比例。M2N（RFC #46439）解决训练侧与推理侧 EP/TP 布局不同时的 shard 直传。上游 #71384（12-03 合入）把 NCCL M2N 改为消费共享 load plan，协议升到 v3，每次 update 必须重发全部权重，拒绝 layerwise/在线量化/EPLB/draft/PP。
 
@@ -232,7 +384,7 @@
 
 ---
 
-## 10 多来源 broadcast（按需）
+## 10 多来源 broadcast（按需 · D3）
 
 **做什么。** 普通 HCCL broadcast 当前只允许通信组 rank 0 发送（`hccl_engine.py:293`）。当 trainer 使用流水线并行时，各 PP stage 由不同 rank 持有不同层的权重，需要每轮由不同来源 rank 发送。上游已合入每轮来源 rank（#62557）与 ParamMeta ownership/layout（#63256），均在配套内。
 
@@ -250,7 +402,7 @@
 
 ---
 
-## 11 HIXL / RDT pull 数据面（按需）
+## 11 HIXL / RDT pull 数据面（按需 · D3）
 
 **做什么。** RDT 是 pull 式数据面：推理侧从 trainer 共享内存按需拉取，与 HCCL/IPC 的 push 式相对。上游 P2P RDT #43375 已合入，LoadPlan sharded RDT #68038 **【12-05 更新】已于 12-03 合入**。Ascend 侧 #21013（Draft）实现了 HIXL `sharded_rdt`。
 
@@ -266,7 +418,7 @@
 
 ---
 
-## 12 NPU IPC 上游复用与 typed handle（P1 + 继承）
+## 12 NPU IPC 上游复用与 typed handle（P1 + 继承 · D3）
 
 **做什么。** 上游正在把 IPC 实现拆成"设备无关的公共部分 + 设备扩展点"，让 NPU IPC 复用公共逻辑而不是维护一份拷贝；同时引入 typed handle 替代不安全的序列化。Ascend companion 是 #23330（Inherit upstream IPC device hooks），Draft，带 `merge-conflicts`。
 
@@ -285,7 +437,7 @@
 
 ---
 
-## 13 配套升级继承清单（继承）
+## 13 配套升级继承清单（继承 · D2）
 
 **做什么。** 以下上游 PR 已进 vLLM main 但不在 `c410543d9f` 中。配套升级后大部分由上游提供，我们只做与权重更新有关的 NPU 接口和回归。由配套 PR 承接，需与其作者协调。**【12-05 更新】配套序列已变为 #22176（main2main 1202）→ #24529（Main2Main 1204）→ #24565（每日续作）→ #24641（release tag 升级到 v0.35.0rc0）。截至 12-05 均未合入：#22176、#24529 带 `merge-conflicts`，后两条为 Draft。#24565 自述 main 车道的 vLLM 已到 `4d9af80a`（跨 98 个上游提交）。下表只补了 #71565，这批增量里其余与权重更新有关的部分要等配套落地后再逐项核对。**
 
@@ -306,7 +458,7 @@
 
 ---
 
-## 14 草稿模型更新（P2）
+## 14 草稿模型更新（P2 · D5）
 
 **做什么。** RL 训练中投机解码的 draft 模型（MTP/EAGLE 等）与 target 一起更新。基础 HCCL draft 更新 #20205 已合入；但 IPC 标为未验证、packed 测试跳过、DeepSeek MTP/DSpark 测试整个模块跳过；文档限定 PP=1、NZ 关闭。Ascend MRV2 的 disk reload 只更新 target，draft 会保留旧权重（#24325 在 GLM-5.3-Flash MTP 上证实，direct 与 layerwise 都有）。
 
@@ -335,7 +487,7 @@
 
 ---
 
-## 15 Sleep/Wake 与权重更新交叉（横切）
+## 15 Sleep/Wake 与权重更新交叉（横切 · D6）
 
 **做什么。** Ascend RFC #22572 把上游 sleep-mode 能力面拆成 13 个 workstream。与权重更新直接相关的三个：W8 loader 生命周期钩子（上游 #57011 要求 loader 在 sleep/wake/reload 时被通知，但 `NPUWorker.sleep` 从不调用，rfork/netloader/bigtensorloader 持有的 NPU 状态从不暂停）；W7 KV connector sleep 契约（上游 #59625/#59934/#59635 引入 `supports_sleep_mode` / `unregister_kv_caches` / `restore_kv_caches`，Ascend 没有任何 connector 实现，基类默认通过，Mooncake 变体在权重更新后可能服务陈旧 KV——RFC 称这是唯一会静默损坏数据的缺口）；W9 主机 pinned 备份释放策略。
 
@@ -361,7 +513,7 @@
 
 ---
 
-## 16 EPLB 重平衡后的权重更新（横切）
+## 16 EPLB 重平衡后的权重更新（横切 · D4）
 
 **做什么。** EPLB 在原位移动专家后只更新自己的 `logical_to_physical_map`，而 checkpoint 专家通过 `RoutedExperts.weight_loader` 按初始放置写入，被移动的槽位就持有错误专家，输出静默损坏。上游 #71474（Draft，tracker F15）的修法：loader 按当前 map 写入所有持有该专家的物理槽位；更新前 `EplbState.drain_async()` 丢弃在途异步重平衡；完整性检查只看 parameters/buffers。它明确**没有修 MegaMoE**（仍有自己的 `weight_loader`，假定初始放置）。相关 PR 取向不同：#59063 门控重平衡，#55228 直接拒绝 EPLB 托管模型的 reload。
 
@@ -383,7 +535,7 @@
 
 ---
 
-## 17 在线量化 / 低精 Direct（P3）
+## 17 在线量化 / 低精 Direct（P3 · D7）
 
 **做什么。** 在线量化指从 BF16 checkpoint 加载时在推理侧做量化。Direct 更新时要保证量化后的 storage 与 scale 被刷新，且图引用的 scale 输入不失效。上游 #65802 让在线量化可 Direct，#68171 降低重定量化峰值（均晚于配套）；#71471（Draft）让 `auto` 模式下这类模型默认 Direct，并用 `reloads_online_quant_layerwise` 标记那些绕过 loader 写权重的模型类。
 
@@ -405,7 +557,7 @@
 
 ---
 
-## 18 Direct + LoRA / 在线 adapter（按需）
+## 18 Direct + LoRA / 在线 adapter（按需 · D7）
 
 **做什么。** 上游在做 Direct 模式下的 LoRA 完整性检查、统一 HTTP LoRA 更新、IPC 事务更新。Ascend RFC #23427 只讨论 LoRA 推理正确性与结构支持，范围不同。
 
@@ -413,7 +565,7 @@
 
 ---
 
-## 19 事务性更新：有界等待 / abort / 重试（按需）
+## 19 事务性更新：有界等待 / abort / 重试（按需 · D8）
 
 **做什么。** 一次更新是 start → load → finish 的事务。需要：init/等待有超时、可中断、错误语义明确、失败后安全重试（完整重传）、不完整更新期间拒绝服务。Ascend 事务 RFC #16322 与上游 RFC #64374 对应；前置 #64335 已合入，但完整协议没有实现 PR。
 
@@ -421,7 +573,7 @@
 
 ---
 
-## 20 离线 reload / staging / 版本校验（按需）
+## 20 离线 reload / staging / 版本校验（按需 · D8）
 
 **做什么。** 三件事：离线 LLM reload 与旧缓存失效（#70725 Draft）；后台 staging 缩短 apply 暂停（RFC #68341，API PR #69034 Open，尚无后端迁移）；权重版本校验（#70702 Ray baseline Open；#70593 **【12-05 更新】12-03 关闭未合入**，改用启动前的 `POST /update_weight_version` 设定初始版本）。**【12-05 更新】**#70725 的作者 12-04 同意上游 #71809（进程内 trainer 的 `local` 后端，Open）作为同场景更合适的归属，20.2 的前提可能变化。
 
@@ -429,7 +581,7 @@
 
 ---
 
-## 21 Preload / 权重 cache（按需）
+## 21 Preload / 权重 cache（按需 · D6）
 
 **做什么。** 重启时复用常驻权重 cache 缩短启动。上游 #54921 / #56680 已合入且在配套内；Ascend RFC #19497，实现 #19805（[1/N]，仅 ND）Open，**【12-05 更新】带 `merge-conflicts`**。
 
@@ -437,7 +589,7 @@
 
 ---
 
-## 22 Sparse HCCL / sparse_disk（按需）
+## 22 Sparse HCCL / sparse_disk（按需 · D3）
 
 **做什么。** 稀疏更新只传输变化的权重。`sparse_hccl` 已存在；上游 #69112（sparse_disk）、#70341（sparse 通信扩展点）已合入、晚于配套。
 
@@ -445,7 +597,7 @@
 
 ---
 
-## 23 ModelExpress / Connex NPU 可用性（按需）
+## 23 ModelExpress / Connex NPU 可用性（按需 · D8）
 
 **做什么。** 上游新合入的两种权重分发后端（#58399、#63805），容错 RFC #69590 用它们做重启后追赶。Ascend 没有看到专有交付证据，但也没有证据说整套不能工作。**【12-05 更新】上游 12-04 出现两种不绑定 CUDA/NIXL 的后端提案：#71858（内置 Mooncake 单边 RDMA/TCP，Open，动机里明确点名 Ascend NPU）和 #71809（进程内 trainer 的 `local` 后端，Open）。对 NPU 的可用性探测应先做这两个。**
 
@@ -453,7 +605,7 @@
 
 ---
 
-## 24 Weight Checker / finish baseline（继承）
+## 24 Weight Checker / finish baseline（继承 · D2）
 
 **做什么。** 更新结束时校验权重确实落地。基础 Weight Checker 已存在；上游 #59371（已合入、晚于配套）在 finish 时做显式 baseline 校验。
 
@@ -461,13 +613,17 @@
 
 ---
 
-## 附：建议的工作包与负责人字段
+## 附：领域分发清单（12-05）
 
-| 工作包 | 包含项 | 备注 |
-| --- | --- | --- |
-| A. BF16 Direct 主线 | 1、2、3、4、5、6、7、8 | 同一组人，按模型递进 |
-| B. LoadPlan 与数据面 | 9、10、11 | 建议同一人牵头 9 |
-| C. IPC 与配套 | 12、13、22 | 与配套 PR（#24529 起）作者协同 |
-| D. 草稿与 Sleep | 14、15 | 14.11 与 15.6 是同一件事；15.10（量化模型原生 reload）需要第 17 项配合 |
-| E. 横切校验 | 3、16、24 | 不单独排期，写入 A 的验收 |
-| F. 低精与按需项 | 17、18、19、20、21、23 | 按业务需求决定启动 |
+| 领域 | 包含项 | 建议人数 | 入口子任务（先做） | 出口标准 |
+| --- | --- | --- | --- | --- |
+| D1 · BF16 Direct 主线与模型适配 | 1、2、4、5、6、7 | 2–3 人 | 1.8、2.1（解冲突） | 四条路径最新 head 记录 + 性能数据 |
+| D2 · 校验、测试与配套继承 | 3、8、13、24 | 1–2 人 | 3.1、3.2（探针） | 3.5 写入 #22836；packed 无 skip |
+| D3 · 数据面与传输协议 | 9、10、11、12、22 | 2 人 | 9.1、12.1 | LoadPlan 下冷参考对照通过 + 字节比例 |
+| D4 · 专家放置与重平衡 | 16 | 1 人 | 16.1、16.2 | 重平衡后每槽位持有正确专家 |
+| D5 · 草稿模型与投机解码 | 14 | 1–2 人 | 14.14、14.15 | draft 四类入口同步更新 |
+| D6 · Sleep/Wake 与资源生命周期 | 15、21 | 1–2 人 | 15.10、15.1 | 不服务陈旧 KV；A13 有独立验收 |
+| D7 · 低精量化与 adapter | 17、18 | 1 人 | 17.1、17.3 | 两条量化路径各自通过 |
+| D8 · 控制面与分发后端 | 19、20、23 | 1 人 | 23.4、19.1 | 每项给出立项 / 不立项结论 |
+
+原 12-03 的 A–F 工作包映射：A → D1 + D2（3、8）；B → D3（9、10、11）；C → D3（12、22）+ D2（13）；D → D5 + D6；E → D2（3、24）+ D4（16）；F → D7 + D8（21 归 D6）。与原工作包相比的实质变化：横切项 3、24 不再“不单独排期”，改由 D2 承担并向其他领域提供断言；EPLB（原 E 里的 16）独立为 D4。
