@@ -10,7 +10,7 @@
 
 - [MiniMax-M3.1-Flash 模型结构与 A5 开箱验证](minimax/minimax-m31-flash/)：全层精度、RL 测试命令与结果、减层待补验范围。
 
-- [Weight transfer 文档](vllm/weight-transfer/)：上游权重更新 RFC 总结、Direct Reload 调研与 Ascend 适配计划，以及 Packed 继承设计归档和版本记录。
+- [Weight transfer 文档](vllm/weight-transfer/)：Ascend 权重更新能力差距与 RFC、PR 清单，工作拆分与任务拆解，vllm-ascend E2E 流程分析与用例清单，以及 Direct Reload 调研、Packed 继承设计归档和版本记录。
 
 ## 环境信息维护约定
 
