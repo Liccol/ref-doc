@@ -5,48 +5,59 @@
       <text x="40" y="26" font-size="13" font-weight="700" fill="#b7791f">Attention 侧</text>
       <path d="M40,36 L1060,36" stroke="#b7791f" stroke-width="1" stroke-dasharray="4 4" opacity=".5"/>
 
-      <rect x="40" y="52" width="150" height="54" rx="6" fill="#f0e9f9" stroke="#6b4bb8" stroke-width="1.5"/>
-      <text x="115" y="76" text-anchor="middle" font-size="12.5" font-weight="600">RMSNorm</text>
-      <text x="115" y="93" text-anchor="middle" font-size="10.5" fill="#656d76">per-head</text>
+      <rect x="40" y="50" width="140" height="76" rx="6" fill="#f0e9f9" stroke="#6b4bb8" stroke-width="1.5"/>
+      <text x="110" y="72" text-anchor="middle" font-size="12.5" font-weight="600">Pre-Norm</text>
+      <text x="110" y="88" text-anchor="middle" font-size="12.5" font-weight="600">RMSNorm</text>
+      <text x="110" y="106" text-anchor="middle" font-size="10" fill="#656d76">残差输入归一化</text>
 
-      <path d="M190,79 L218,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <path d="M180,88 L198,88" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 
-      <rect x="220" y="52" width="230" height="54" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
-      <text x="335" y="74" text-anchor="middle" font-size="12.5" font-weight="700">QK GEMM</text>
-      <text x="335" y="91" text-anchor="middle" font-size="10.5" fill="#656d76">沿输出维切分 · 通信重叠</text>
+      <rect x="200" y="50" width="190" height="76" rx="6" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
+      <text x="295" y="72" text-anchor="middle" font-size="12" font-weight="700">token layout 变换</text>
+      <text x="295" y="88" text-anchor="middle" font-size="10.5" fill="#1f2328">+ 输入量化</text>
+      <text x="295" y="104" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b7791f">与通信重叠</text>
+      <text x="295" y="119" text-anchor="middle" font-size="10" fill="#656d76">等 TP 组同步后启动 GEMM</text>
 
-      <path d="M450,79 L478,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <path d="M390,88 L408,88" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 
-      <rect x="480" y="52" width="230" height="54" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
-      <text x="595" y="74" text-anchor="middle" font-size="12.5" font-weight="700">Sparse Attention</text>
-      <text x="595" y="91" text-anchor="middle" font-size="10.5" fill="#656d76">128 块 · 降序遍历</text>
+      <rect x="410" y="50" width="210" height="76" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="515" y="72" text-anchor="middle" font-size="12.5" font-weight="700">QK GEMM</text>
+      <text x="515" y="89" text-anchor="middle" font-size="10.5" fill="#656d76">沿输出维切分</text>
+      <text x="515" y="106" text-anchor="middle" font-size="10" fill="#656d76">各 rank 持不同 token（DP）</text>
 
-      <path d="M710,79 L738,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <path d="M620,88 L638,88" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 
-      <rect x="740" y="52" width="200" height="54" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
-      <text x="840" y="74" text-anchor="middle" font-size="12.5" font-weight="700">O GEMM</text>
-      <text x="840" y="91" text-anchor="middle" font-size="10.5" fill="#656d76">沿输入维切分</text>
+      <rect x="640" y="50" width="200" height="76" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="740" y="72" text-anchor="middle" font-size="12.5" font-weight="700">Sparse Attention</text>
+      <text x="740" y="89" text-anchor="middle" font-size="10.5" fill="#656d76">128 块 · 降序遍历</text>
 
-      <path d="M940,79 L968,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
-      <circle cx="990" cy="79" r="15" fill="#fff" stroke="#57606a" stroke-width="1.8"/>
-      <text x="990" y="85" text-anchor="middle" font-size="17" fill="#57606a">+</text>
+      <path d="M840,88 L858,88" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="860" y="50" width="160" height="76" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="940" y="72" text-anchor="middle" font-size="12.5" font-weight="700">O GEMM</text>
+      <text x="940" y="89" text-anchor="middle" font-size="10.5" fill="#656d76">沿输入维切分</text>
+
+      <path d="M1020,88 L1036,88" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <circle cx="1052" cy="88" r="14" fill="#fff" stroke="#57606a" stroke-width="1.8"/>
+      <text x="1052" y="94" text-anchor="middle" font-size="16" fill="#57606a">+</text>
 
       <!-- 融合说明 -->
-      <rect x="220" y="118" width="230" height="72" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="335" y="137" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">融合进 QK GEMM：</text>
-      <text x="335" y="154" text-anchor="middle" font-size="11" fill="#1f2328">RMSNorm · RoPE · FP8 量化 · KV 写入</text>
-      <text x="335" y="172" text-anchor="middle" font-size="10.5" fill="#c0392b" font-weight="600">需等所有 tile 写完才能做</text>
-      <text x="335" y="186" text-anchor="middle" font-size="10.5" fill="#c0392b" font-weight="600">跨 rank 的 per-head RMSNorm</text>
+      <rect x="410" y="138" width="210" height="98" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="515" y="156" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b7791f">融合进 QK GEMM（post-GEMM）</text>
+      <text x="515" y="173" text-anchor="middle" font-size="10.5" fill="#1f2328">RMSNorm · RoPE</text>
+      <text x="515" y="188" text-anchor="middle" font-size="10.5" fill="#1f2328">FP8 量化 · KV 写入</text>
+      <text x="515" y="205" text-anchor="middle" font-size="10" fill="#c0392b">单 head 256 列跨 rank / tile</text>
+      <text x="515" y="220" text-anchor="middle" font-size="10" font-weight="700" fill="#c0392b">→ RMSNorm 须等所有 tile 写完</text>
 
-      <rect x="740" y="118" width="200" height="54" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="840" y="137" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">融合 reduce-scatter</text>
-      <text x="840" y="154" text-anchor="middle" font-size="10.5" fill="#1f2328">消除「部分和写 HBM →</text>
-      <text x="840" y="168" text-anchor="middle" font-size="10.5" fill="#1f2328">独立归约 kernel 读回」往返</text>
+      <rect x="640" y="138" width="200" height="64" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="740" y="157" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">投机累加 P = exp(S − m)</text>
+      <text x="740" y="174" text-anchor="middle" font-size="10.5" fill="#1f2328">省掉逐块 max 归约与重缩放</text>
+      <text x="740" y="190" text-anchor="middle" font-size="10" font-weight="600" fill="#c0392b">假设违反时回退完整 online softmax</text>
 
-      <rect x="480" y="118" width="230" height="54" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="595" y="137" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">投机累加 P = exp(S − m)</text>
-      <text x="595" y="154" text-anchor="middle" font-size="10.5" fill="#1f2328">省掉逐块 max 归约与重缩放</text>
-      <text x="595" y="168" text-anchor="middle" font-size="10.5" fill="#c0392b" font-weight="600">假设违反时回退完整 online softmax</text>
+      <rect x="860" y="138" width="160" height="64" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="940" y="157" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">融合 reduce-scatter</text>
+      <text x="940" y="174" text-anchor="middle" font-size="10" fill="#1f2328">消除「部分和写 HBM →</text>
+      <text x="940" y="190" text-anchor="middle" font-size="10" fill="#1f2328">独立归约 kernel 读回」往返</text>
 
       <!-- MoE 行 -->
       <text x="40" y="246" font-size="13" font-weight="700" fill="#2e7d32">MoE 侧</text>
@@ -86,8 +97,9 @@
       <path d="M870,380 L930,380 L930,314" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 
       <!-- 功耗 -->
-      <rect x="40" y="430" width="1020" height="56" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
+      <rect x="40" y="428" width="1020" height="70" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
       <text x="60" y="453" font-size="12.5" font-weight="700" fill="#c0392b">功耗感知调优（覆盖全流程）</text>
-      <text x="60" y="473" font-size="11.5" fill="#1f2328">持续 prefill 先撞<b>功耗墙</b>再撞计算 roofline → 孤立算子延迟不再可加 → 必须在<b>全阶段/端到端</b>范围、<b>ABBA 交错</b>、对照<b>实测频率</b>评测</text>
+      <text x="60" y="472" font-size="11" fill="#1f2328">持续 prefill 先撞<tspan font-weight="700" fill="#c0392b">功耗墙</tspan>再撞计算 roofline → 孤立算子延迟不再可加</text>
+      <text x="60" y="489" font-size="11" fill="#1f2328">必须在<tspan font-weight="700" fill="#c0392b">全阶段 / 端到端</tspan>范围、<tspan font-weight="700" fill="#c0392b">ABBA 交错</tspan>、对照<tspan font-weight="700" fill="#c0392b">实测频率</tspan>评测</text>
     </g>
   </svg>

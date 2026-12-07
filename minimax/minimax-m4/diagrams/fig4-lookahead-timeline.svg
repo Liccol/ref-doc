@@ -67,6 +67,6 @@
       <rect x="40" y="340" width="1030" height="66" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
       <text x="60" y="364" font-size="12.5" font-weight="700" fill="#c0392b">例外：前 2 层（n &lt; 2）无前瞻</text>
       <text x="60" y="384" font-size="12" fill="#1f2328">x^Iₙ = RMSNormₙ(x′ₙ₋₂)　若 n ≥ 2　　｜　　x^Iₙ = RMSNormₙ(xₙ)　若 n &lt; 2</text>
-      <text x="60" y="400" font-size="11.5" fill="#656d76">前两层的块选择从自身输入在<b>关键路径</b>上计算——这是必须接受的固有例外。</text>
+      <text x="60" y="400" font-size="11.5" fill="#656d76">前两层的块选择从自身输入在<tspan font-weight="700">关键路径</tspan>上计算——这是必须接受的固有例外。</text>
     </g>
   </svg>

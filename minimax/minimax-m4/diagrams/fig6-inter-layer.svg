@@ -65,7 +65,7 @@
       <!-- 与层内的分工 -->
       <rect x="40" y="450" width="1020" height="90" rx="8" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
       <text x="60" y="474" font-size="12.5" font-weight="700">跨层与层内的分工</text>
-      <text x="60" y="496" font-size="12" fill="#1f2328"><tspan font-weight="700" fill="#1a6fa8">跨层</tspan> 负责「数据到位」：第 n 层的<b>数据依赖</b>（KV 块）由第 n−2 层的<b>计算产出</b>（索引）决定，在第 n−1 层的时间窗内完成搬运。</text>
+      <text x="60" y="496" font-size="12" fill="#1f2328"><tspan font-weight="700" fill="#1a6fa8">跨层</tspan> 负责「数据到位」：第 n 层的<tspan font-weight="700">数据依赖</tspan>（KV 块）由第 n−2 层的<tspan font-weight="700">计算产出</tspan>（索引）决定，在第 n−1 层的时间窗内完成搬运。</text>
       <text x="60" y="518" font-size="12" fill="#1f2328"><tspan font-weight="700" fill="#b7791f">层内</tspan> 负责「数据到位后算得快」：投机 softmax、QK/O GEMM 融合、共享专家融合。两者串联，不是替代关系。</text>
     </g>
   </svg>
