@@ -10,7 +10,7 @@
 
 - [MiniMax-M3.1-Flash 模型结构与 A5 开箱验证](minimax/minimax-m31-flash/)：全层精度、RL 测试命令与结果、减层待补验范围。
 
-- [MiniMax-M4 推理侧优化](minimax/minimax-m4/)：11 项推理优化按「问题 → 方案 → 关键思路」梳理，覆盖算子、调度、存储、硬件系统与投机解码五层，附优化依赖关系链与报告未披露项清单。
+- [MiniMax-M4 推理侧优化](minimax/minimax-m4/)：模型结构（MoE 与 Indexer 的位置、M3.1 → M4 代际差异）与 11 项推理优化梳理，优化按「问题 → 方案 → 关键思路」组织，覆盖算子、调度、存储、硬件系统与投机解码五层，附 7 张矢量图集与报告未披露项清单。
 
 - [Weight transfer 文档](vllm/weight-transfer/)：Ascend 权重更新能力差距与 RFC、PR 清单，工作拆分与任务拆解，vllm-ascend E2E 流程分析与用例清单，以及 Direct Reload 调研、Packed 继承设计归档和版本记录。
 

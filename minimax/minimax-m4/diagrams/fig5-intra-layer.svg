@@ -1,0 +1,99 @@
+<svg viewBox="0 0 1100 500" xmlns="http://www.w3.org/2000/svg" width="1100" height="500"><rect width="100%" height="100%" fill="#ffffff"/><defs><marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#57606a"/></marker></defs>
+    <g font-family='-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'>
+
+      <!-- Attention 行 -->
+      <text x="40" y="26" font-size="13" font-weight="700" fill="#b7791f">Attention 侧</text>
+      <path d="M40,36 L1060,36" stroke="#b7791f" stroke-width="1" stroke-dasharray="4 4" opacity=".5"/>
+
+      <rect x="40" y="52" width="150" height="54" rx="6" fill="#f0e9f9" stroke="#6b4bb8" stroke-width="1.5"/>
+      <text x="115" y="76" text-anchor="middle" font-size="12.5" font-weight="600">RMSNorm</text>
+      <text x="115" y="93" text-anchor="middle" font-size="10.5" fill="#656d76">per-head</text>
+
+      <path d="M190,79 L218,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="220" y="52" width="230" height="54" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="335" y="74" text-anchor="middle" font-size="12.5" font-weight="700">QK GEMM</text>
+      <text x="335" y="91" text-anchor="middle" font-size="10.5" fill="#656d76">沿输出维切分 · 通信重叠</text>
+      <circle cx="220" cy="52" r="11" fill="#c0392b"/><text x="220" y="56.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text>
+
+      <path d="M450,79 L478,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="480" y="52" width="230" height="54" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="595" y="74" text-anchor="middle" font-size="12.5" font-weight="700">Sparse Attention</text>
+      <text x="595" y="91" text-anchor="middle" font-size="10.5" fill="#656d76">128 块 · 降序遍历</text>
+      <circle cx="480" cy="52" r="11" fill="#c0392b"/><text x="480" y="56.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text>
+
+      <path d="M710,79 L738,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="740" y="52" width="200" height="54" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="840" y="74" text-anchor="middle" font-size="12.5" font-weight="700">O GEMM</text>
+      <text x="840" y="91" text-anchor="middle" font-size="10.5" fill="#656d76">沿输入维切分</text>
+      <circle cx="740" cy="52" r="11" fill="#c0392b"/><text x="740" y="56.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">3</text>
+
+      <path d="M940,79 L968,79" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <circle cx="990" cy="79" r="15" fill="#fff" stroke="#57606a" stroke-width="1.8"/>
+      <text x="990" y="85" text-anchor="middle" font-size="17" fill="#57606a">+</text>
+
+      <!-- 融合说明 -->
+      <rect x="220" y="118" width="230" height="72" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="335" y="137" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">融合进 QK GEMM：</text>
+      <text x="335" y="154" text-anchor="middle" font-size="11" fill="#1f2328">RMSNorm · RoPE · FP8 量化 · KV 写入</text>
+      <text x="335" y="172" text-anchor="middle" font-size="10.5" fill="#c0392b" font-weight="600">需等所有 tile 写完才能做</text>
+      <text x="335" y="186" text-anchor="middle" font-size="10.5" fill="#c0392b" font-weight="600">跨 rank 的 per-head RMSNorm</text>
+
+      <rect x="740" y="118" width="200" height="54" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="840" y="137" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">融合 reduce-scatter</text>
+      <text x="840" y="154" text-anchor="middle" font-size="10.5" fill="#1f2328">消除「部分和写 HBM →</text>
+      <text x="840" y="168" text-anchor="middle" font-size="10.5" fill="#1f2328">独立归约 kernel 读回」往返</text>
+
+      <rect x="480" y="118" width="230" height="54" rx="6" fill="#fff8e6" stroke="#b7791f" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="595" y="137" text-anchor="middle" font-size="11" font-weight="600" fill="#b7791f">投机累加 P = exp(S − m)</text>
+      <text x="595" y="154" text-anchor="middle" font-size="10.5" fill="#1f2328">省掉逐块 max 归约与重缩放</text>
+      <text x="595" y="168" text-anchor="middle" font-size="10.5" fill="#c0392b" font-weight="600">假设违反时回退完整 online softmax</text>
+
+      <!-- MoE 行 -->
+      <text x="40" y="246" font-size="13" font-weight="700" fill="#2e7d32">MoE 侧</text>
+      <path d="M40,256 L1060,256" stroke="#2e7d32" stroke-width="1" stroke-dasharray="4 4" opacity=".5"/>
+
+      <rect x="40" y="272" width="150" height="54" rx="6" fill="#fff" stroke="#2e7d32" stroke-width="1.5"/>
+      <text x="115" y="296" text-anchor="middle" font-size="12.5" font-weight="600">Router</text>
+      <text x="115" y="313" text-anchor="middle" font-size="10.5" fill="#656d76">sigmoid+bias → Top-4</text>
+
+      <path d="M190,299 L218,299" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="220" y="272" width="160" height="54" rx="6" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
+      <text x="300" y="296" text-anchor="middle" font-size="12.5" font-weight="600">dispatch</text>
+      <text x="300" y="313" text-anchor="middle" font-size="10.5" fill="#656d76">GPU-direct</text>
+
+      <path d="M380,299 L408,299" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="410" y="272" width="230" height="54" rx="6" fill="#e6f4ea" stroke="#2e7d32" stroke-width="1.5"/>
+      <text x="525" y="296" text-anchor="middle" font-size="12.5" font-weight="600">Routed Experts ×384</text>
+      <text x="525" y="313" text-anchor="middle" font-size="10.5" fill="#656d76">FP4 块缩放 · EP16</text>
+
+      <path d="M640,299 L668,299" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="670" y="272" width="200" height="54" rx="6" fill="#eef1f4" stroke="#57606a" stroke-width="2.2"/>
+      <text x="770" y="296" text-anchor="middle" font-size="12.5" font-weight="700">combine</text>
+      <text x="770" y="313" text-anchor="middle" font-size="10.5" fill="#656d76">流量相对 16-bit 减半</text>
+      <circle cx="670" cy="272" r="11" fill="#c0392b"/><text x="670" y="276.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">5</text>
+
+      <path d="M870,299 L968,299" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <circle cx="990" cy="299" r="15" fill="#fff" stroke="#57606a" stroke-width="1.8"/>
+      <text x="990" y="305" text-anchor="middle" font-size="17" fill="#57606a">+</text>
+
+      <!-- Shared Expert -->
+      <rect x="410" y="352" width="460" height="56" rx="6" fill="#e6f4ea" stroke="#2e7d32" stroke-width="2.2" stroke-dasharray="6 3"/>
+      <text x="640" y="375" text-anchor="middle" font-size="12.5" font-weight="700">Shared Expert（本地，每注意力 rank 一个）</text>
+      <text x="640" y="394" text-anchor="middle" font-size="11" fill="#c0392b" font-weight="600">输出要等路由 dispatch–FFN–combine 完成才被消费 → 有等待余量</text>
+      <circle cx="410" cy="352" r="11" fill="#c0392b"/><text x="410" y="356.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">4</text>
+
+      <path d="M870,380 L930,380 L930,314" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <!-- 功耗 -->
+      <rect x="40" y="430" width="1020" height="56" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
+      <text x="60" y="453" font-size="12.5" font-weight="700" fill="#c0392b">⑥ 功耗感知调优（覆盖全流程）</text>
+      <text x="60" y="473" font-size="11.5" fill="#1f2328">持续 prefill 先撞<b>功耗墙</b>再撞计算 roofline → 孤立算子延迟不再可加 → 必须在<b>全阶段/端到端</b>范围、<b>ABBA 交错</b>、对照<b>实测频率</b>评测</text>
+      <circle cx="40" cy="430" r="11" fill="#c0392b"/><text x="40" y="434.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">6</text>
+    </g>
+  </svg>

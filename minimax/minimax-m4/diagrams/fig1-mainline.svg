@@ -1,0 +1,71 @@
+<svg viewBox="0 0 1000 650" xmlns="http://www.w3.org/2000/svg" width="1000" height="650"><rect width="100%" height="100%" fill="#ffffff"/>
+    <defs>
+      <marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+        <path d="M0,0 L9,4.5 L0,9 z" fill="#57606a"/>
+      </marker>
+    </defs>
+    <g font-family='-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'>
+
+      <!-- 输入 -->
+      <rect x="150" y="18" width="270" height="54" rx="7" fill="#e4f0fb" stroke="#1a6fa8" stroke-width="1.5"/>
+      <text x="285" y="42" text-anchor="middle" font-size="13.5" font-weight="600">文本</text>
+      <text x="285" y="60" text-anchor="middle" font-size="11.5" fill="#656d76">Tokenizer → Embedding</text>
+
+      <rect x="580" y="18" width="270" height="54" rx="7" fill="#e4f0fb" stroke="#1a6fa8" stroke-width="1.5"/>
+      <text x="715" y="42" text-anchor="middle" font-size="13.5" font-weight="600">图像 / 视频</text>
+      <text x="715" y="60" text-anchor="middle" font-size="11.5" fill="#656d76">视觉塔 ViT ×32 → 2×2 Merger</text>
+
+      <path d="M285,72 L285,92 L500,92 L500,108" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <path d="M715,72 L715,92 L500,92" stroke="#57606a" stroke-width="1.5" fill="none"/>
+
+      <!-- 合并 -->
+      <rect x="330" y="110" width="340" height="42" rx="7" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
+      <text x="500" y="129" text-anchor="middle" font-size="13" font-weight="600">按占位位置合并为一条序列</text>
+      <text x="500" y="145" text-anchor="middle" font-size="11.5" fill="#656d76">X [N, 7168]　N = 合并后有效 token 数</text>
+
+      <path d="M500,152 L500,176" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <!-- Dense 层 -->
+      <rect x="215" y="178" width="570" height="118" rx="9" fill="#fbfcfd" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="6 4"/>
+      <text x="232" y="200" font-size="12.5" font-weight="600" fill="#656d76">层 0–3（前 4 层）</text>
+      <rect x="240" y="210" width="520" height="32" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.5"/>
+      <text x="500" y="231" text-anchor="middle" font-size="13" font-weight="600">GemmaRMSNorm → Attention / MSA2 → ⊕</text>
+      <rect x="240" y="250" width="520" height="32" rx="6" fill="#e6f4ea" stroke="#2e7d32" stroke-width="1.5"/>
+      <text x="500" y="271" text-anchor="middle" font-size="13" font-weight="600">GemmaRMSNorm → Dense FFN → ⊕</text>
+
+      <path d="M500,296 L500,318" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <!-- MoE 层 -->
+      <rect x="215" y="320" width="570" height="118" rx="9" fill="#fbfcfd" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="6 4"/>
+      <text x="232" y="342" font-size="12.5" font-weight="600" fill="#656d76">层 4–67（后 64 层）</text>
+      <rect x="240" y="352" width="520" height="32" rx="6" fill="#fdf4e3" stroke="#b7791f" stroke-width="1.5"/>
+      <text x="500" y="373" text-anchor="middle" font-size="13" font-weight="600">GemmaRMSNorm → Attention / MSA2 → ⊕</text>
+      <rect x="240" y="392" width="520" height="32" rx="6" fill="#e6f4ea" stroke="#2e7d32" stroke-width="2.2"/>
+      <text x="500" y="413" text-anchor="middle" font-size="13" font-weight="600">GemmaRMSNorm → MoE → ⊕</text>
+
+      <!-- 标注：MoE 位置 -->
+      <circle cx="772" cy="408" r="11" fill="#c0392b"/>
+      <text x="772" y="412.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">①</text>
+
+      <path d="M500,438 L500,460" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+
+      <!-- 输出 -->
+      <rect x="330" y="462" width="340" height="36" rx="7" fill="#f0e9f9" stroke="#6b4bb8" stroke-width="1.5"/>
+      <text x="500" y="485" text-anchor="middle" font-size="13" font-weight="600">Final GemmaRMSNorm</text>
+
+      <path d="M500,498 L500,516" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <rect x="330" y="518" width="340" height="36" rx="7" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
+      <text x="500" y="541" text-anchor="middle" font-size="13" font-weight="600">LM Head → logits</text>
+
+      <path d="M500,554 L500,572" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
+      <rect x="330" y="574" width="340" height="36" rx="7" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
+      <text x="500" y="597" text-anchor="middle" font-size="13" font-weight="600">Sampling → 新 token ID</text>
+
+      <!-- 侧注 -->
+      <text x="800" y="200" font-size="12" fill="#656d76">M3.1：层 0–2 Dense</text>
+      <text x="800" y="218" font-size="12" fill="#656d76">　　　层 3–59 MoE</text>
+      <text x="800" y="246" font-size="12" fill="#1f2328" font-weight="600">M4：68 层</text>
+      <text x="800" y="264" font-size="12" fill="#1f2328">　前 4 层 Dense</text>
+      <text x="800" y="282" font-size="12" fill="#1f2328">　后 64 层 MoE</text>
+    </g>
+  </svg>

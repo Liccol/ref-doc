@@ -1,0 +1,92 @@
+<svg viewBox="0 0 1100 720" xmlns="http://www.w3.org/2000/svg" width="1100" height="720"><rect width="100%" height="100%" fill="#ffffff"/><defs><marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#57606a"/></marker></defs>
+    <g font-family='-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'>
+
+      <!-- 根 -->
+      <rect x="330" y="16" width="440" height="56" rx="8" fill="#1f2328" stroke="#1f2328" stroke-width="2"/>
+      <text x="550" y="40" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">共享 KV MQA</text>
+      <text x="550" y="59" text-anchor="middle" font-size="11.5" fill="#c9d1d9">128 query 头共用 1 个 KV 头 · head 维 256 · K/V 共享同一张量</text>
+
+      <path d="M550,72 L550,96" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <!-- 两支 -->
+      <rect x="120" y="98" width="380" height="52" rx="7" fill="#e4f0fb" stroke="#1a6fa8" stroke-width="2"/>
+      <text x="310" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#1a6fa8">单一选择集 A_i</text>
+      <text x="310" y="139" text-anchor="middle" font-size="11.5" fill="#656d76">所有头看同一批 K/V → 选块只需一次</text>
+
+      <rect x="600" y="98" width="380" height="52" rx="7" fill="#eef1f4" stroke="#57606a" stroke-width="2"/>
+      <text x="790" y="120" text-anchor="middle" font-size="13" font-weight="700">16 token × 256 维 × 1 byte = 4 KiB</text>
+      <text x="790" y="139" text-anchor="middle" font-size="11.5" fill="#656d76">一个 KV 块恰好等于一个 SSD 页</text>
+
+      <path d="M310,150 L310,176" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+      <path d="M790,150 L790,176" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="120" y="178" width="380" height="52" rx="7" fill="#e4f0fb" stroke="#1a6fa8" stroke-width="1.5"/>
+      <text x="310" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#1a6fa8">索引器廉价（16 头）</text>
+      <text x="310" y="219" text-anchor="middle" font-size="11.5" fill="#656d76">每头代理 8 个 query 头，KL 对齐其平均注意力</text>
+
+      <rect x="600" y="178" width="380" height="52" rx="7" fill="#eef1f4" stroke="#57606a" stroke-width="1.5"/>
+      <text x="790" y="200" text-anchor="middle" font-size="13" font-weight="700">SSD 页对齐 · 零读放大</text>
+      <text x="790" y="219" text-anchor="middle" font-size="11.5" fill="#656d76">块大小 16 是被 SSD 页大小反向约束出来的</text>
+
+      <path d="M310,230 L310,256" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+      <path d="M790,230 L790,256" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="120" y="258" width="380" height="52" rx="7" fill="#e4f0fb" stroke="#1a6fa8" stroke-width="2.2"/>
+      <text x="310" y="280" text-anchor="middle" font-size="13" font-weight="700" fill="#1a6fa8">前瞻 m = 2</text>
+      <text x="310" y="299" text-anchor="middle" font-size="11.5" fill="#656d76">窗口 = 2 个 MoE 块 + 1 个注意力块</text>
+
+      <rect x="600" y="258" width="380" height="52" rx="7" fill="#eef1f4" stroke="#57606a" stroke-width="2.2"/>
+      <text x="790" y="280" text-anchor="middle" font-size="13" font-weight="700">MFlashKV 分层存储</text>
+      <text x="790" y="299" text-anchor="middle" font-size="11.5" fill="#656d76">索引常驻 HBM（仅 KV 的 1/16）· 历史下沉 SSD</text>
+
+      <!-- 汇聚：横向总线分四路 -->
+      <path d="M310,310 L310,340" stroke="#57606a" stroke-width="1.8" fill="none"/>
+      <path d="M790,310 L790,340" stroke="#57606a" stroke-width="1.8" fill="none"/>
+      <path d="M161,340 L938,340" stroke="#57606a" stroke-width="1.8" fill="none"/>
+      <path d="M161,340 L161,361" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+      <path d="M420,340 L420,361" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+      <path d="M679,340 L679,361" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+      <path d="M938,340 L938,361" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <!-- 四项 -->
+      <rect x="40" y="364" width="243" height="62" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="1.6"/>
+      <text x="161" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#b7791f">索引器独立部署</text>
+      <text x="161" y="409" text-anchor="middle" font-size="11.5" fill="#2e7d32" font-weight="600">延迟 −10% / 吞吐 −&lt;2%</text>
+
+      <rect x="299" y="364" width="243" height="62" rx="7" fill="#f3f8fd" stroke="#1a6fa8" stroke-width="1.6"/>
+      <text x="420" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#1a6fa8">MFlashKV 预取</text>
+      <text x="420" y="409" text-anchor="middle" font-size="11.5" fill="#656d76">容量扩到 SSD</text>
+
+      <rect x="558" y="364" width="243" height="62" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="1.6"/>
+      <text x="679" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#b7791f">Fast MegaEngine</text>
+      <text x="679" y="409" text-anchor="middle" font-size="11.5" fill="#2e7d32" font-weight="600">零主机同步</text>
+
+      <rect x="817" y="364" width="243" height="62" rx="7" fill="#f4fbf6" stroke="#2e7d32" stroke-width="1.6"/>
+      <text x="938" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#2e7d32">AFD 流水线</text>
+      <text x="938" y="409" text-anchor="middle" font-size="11.5" fill="#656d76">EP16 选型</text>
+
+      <path d="M550,426 L550,450" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="250" y="452" width="600" height="48" rx="7" fill="#fff8e6" stroke="#b7791f" stroke-width="1.8"/>
+      <text x="550" y="472" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b7791f">索引器得分高的 token 与主注意力得分高的 token 高度重合</text>
+      <text x="550" y="490" text-anchor="middle" font-size="11.5" fill="#656d76">（这是「单一选择集」架构带来的红利）</text>
+
+      <path d="M550,500 L550,524" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="250" y="526" width="600" height="48" rx="7" fill="#fdf4e3" stroke="#b7791f" stroke-width="2.2"/>
+      <text x="550" y="546" text-anchor="middle" font-size="13" font-weight="700" fill="#b7791f">投机 online softmax</text>
+      <text x="550" y="564" text-anchor="middle" font-size="11.5" fill="#2e7d32" font-weight="600">MSA2 kernel +10%</text>
+
+      <path d="M550,574 L550,598" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="250" y="600" width="600" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.8"/>
+      <text x="550" y="619" text-anchor="middle" font-size="12.5" font-weight="700" fill="#c0392b">填满流水线 → 撞功耗墙</text>
+      <text x="550" y="636" text-anchor="middle" font-size="11.5" fill="#656d76">消除访存停顿与流水线气泡后，加速器持续繁忙</text>
+
+      <path d="M550,644 L550,664" stroke="#57606a" stroke-width="1.8" fill="none" marker-end="url(#ah)"/>
+
+      <rect x="250" y="666" width="600" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="2.2"/>
+      <text x="550" y="685" text-anchor="middle" font-size="13" font-weight="700" fill="#c0392b">功耗感知调优</text>
+      <text x="550" y="702" text-anchor="middle" font-size="11.5" fill="#2e7d32" font-weight="600">prefill 延迟 −6%（过半来自下游变快）</text>
+    </g>
+  </svg>

@@ -4,7 +4,22 @@
 
 ## 入口
 
-- [推理侧优化总览](inference-optimizations.md)：11 项优化，按「针对什么问题 → 提出什么方案 → 方案关键思路」组织，分算子 / 调度 / 存储 / 硬件系统 / 投机解码五层；附模型参数速查、优化依赖关系链、收益汇总与未披露项清单。
+- [模型结构：MoE 与 Indexer 的位置](architecture.md)：主干总览、单层放大、注意力块内部 Index/Main Branch 分工、M4 前瞻索引器 m=2 跨层时序；附 M3.1-Flash → M4 完整代际差异对照表与两条架构因果链。
+- [推理侧优化总览](inference-optimizations.md)：11 项优化，按「针对什么问题 → 提出什么方案 → 方案关键思路」组织，分算子 / 调度 / 存储 / 硬件系统 / 投机解码五层；附模型参数速查、优化依赖关系链、收益汇总与报告未披露项清单。
+
+## 图集
+
+| 图 | 文件 | 内容 |
+| --- | --- | --- |
+| 图 1 | [fig1-mainline.svg](diagrams/fig1-mainline.svg) | 主干总览：Dense 与 MoE 的分层 |
+| 图 2 | [fig2-layer-zoom.svg](diagrams/fig2-layer-zoom.svg) | 单层放大：MoE 与 Indexer 的确切位置 |
+| 图 3 | [fig3-attention-block.svg](diagrams/fig3-attention-block.svg) | 注意力块内部：Index Branch 与 Main Branch 的分工 |
+| 图 4 | [fig4-lookahead-timeline.svg](diagrams/fig4-lookahead-timeline.svg) | 前瞻索引器 m=2 跨层时序（含 MFlashKV 预取） |
+| 图 5 | [fig5-intra-layer.svg](diagrams/fig5-intra-layer.svg) | 层内 6 项优化的确切落点 |
+| 图 6 | [fig6-inter-layer.svg](diagrams/fig6-inter-layer.svg) | 跨层优化全景：5 项机制 |
+| 图 7 | [fig7-dependency-chain.svg](diagrams/fig7-dependency-chain.svg) | 总钥匙：优化之间的依赖关系链 |
+
+图为独立矢量 SVG（内联样式、白底、含箭头 marker），GitHub 深浅色模式均可正常显示。
 
 ## 与 M3.1-Flash 的关系
 
