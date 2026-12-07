@@ -135,9 +135,9 @@ x^I_n = RMSNorm_n( x_n )         若 n < m      ← 前 2 层无前瞻
 | 项 | M3.1-Flash | M4 |
 | --- | --- | --- |
 | 注意力类型 | MSA | **MSA2** |
-| query 头 | 4 个查询组（GQA） | **128 个** |
+| query 头 / KV 头 | 64 / **4**（GQA，16:1） | 128 / **1**（共享 KV MQA，128:1） |
 | KV 头 | 每组各自 K/V | **1 个共享**（MQA，128:1） |
-| head 维 | 参考图未标 | 256 |
+| head 维 | **128** | 256 |
 | **选择集数量** | **4 组各自独立选**（每组 Top-16） | **全 128 头共享唯一 A_i** |
 | 块大小 | 128 | **16**（8× 更细） |
 | 每 query 检索量 | 16 块 × 128 = 2,048 token（每组） | 128 块 × 16 = 2,048 token（总量） |
@@ -146,7 +146,7 @@ x^I_n = RMSNorm_n( x_n )         若 n < m      ← 前 2 层无前瞻
 | 索引 key 头 | 1（共享） | 1（共享） |
 | 索引 head 维 | 128 | 128 |
 | 索引压缩 | 4× | 4× |
-| 索引 RoPE | partial RoPE（未标维数） | `d_R = 64` 维 |
+| 索引 RoPE | `rotary_dim = 64`（`partial_rotary_factor = 0.5`） | `d_R = 64` 维 |
 | **前瞻** | **无** | **m = 2** |
 | K/V 关系 | 分离 | **共享同一底层张量** `c_j ∈ R²⁵⁶` |
 | 值向量 | 参考图未标 | **仅取 192 个非旋转维**（rotary-free values） |
@@ -157,20 +157,20 @@ x^I_n = RMSNorm_n( x_n )         若 n < m      ← 前 2 层无前瞻
 | 路由专家 | 128 | 384 |
 | 共享专家 | 1 | 1 |
 | top-k | 4 | 4 |
-| 专家中间维 | 参考图未标 | 5,120 |
+| 专家中间维 | **3,072**（routed 与 shared 同） | 5,120 |
 | 路由打分 | sigmoid + bias → Top-4 | sigmoid + bias → Top-4（式 9） |
 | 门控归一化 | 选中专家内用原始 sigmoid 分数归一化 | `g = γ·s / Σs`（选中专家内，无 bias） |
-| MoE 输出缩放 | ×2.0 | **报告未提及**，无法确认是否沿用 |
-| Dense FFN 中间维 | 12,288（= 2×6144） | **报告未给** |
-| 激活 | SwiGLU-OAI：`g′·sigmoid(1.702g′)·(u′+1)` | SwiGLU |
+| MoE 输出缩放 | **`routed_scaling_factor = 2.0`** | **报告未提及**，无法确认是否沿用 |
+| Dense FFN 中间维 | **12,288**（= 2×6144） | **报告未给** |
+| 激活 | SwiGLU-OAI：`g′·sigmoid(1.702g′)·(u′+1)`（`swiglu_alpha = 1.702`，`swiglu_limit = 7.0`） | SwiGLU |
 | 归一化 | GemmaRMSNorm：`y = x/√(mean(x²)+ε)·(1+w)`，ε=1e-6，不减均值 | RMSNorm |
 | 归一化粒度 | 层内沿最后 6144 维；主 Q/K 与 index Q/K 每 head 沿 128 维 | 每 head 沿 head 维 |
 | 视觉塔 | ViT ×32，Conv3d 2×14×14，LN→MiniViT→RoPE，Projector 6144→6144，2×2 Patch Merger | ViT-H 骨干，≈631M，32 层，3D RoPE，28 像素倍数，2×14×14 时空 patch，2×2 merge |
-| 词表 / LM Head | 6144 → 200,064 | **报告未给** |
-| 总参数 | 参考图未标 | 2.7T |
-| 上下文 | 参考图未标 | 1M |
+| 词表 / LM Head | 6144 → **200,064** | **报告未给** |
+| 总参数 | **≈428B（每 token 激活 23B）** | 2.7T |
+| 上下文 | **1M**（`max_position_embeddings = 1048576`） | 1M |
 | 优化器 | 参考图未标 | Muon（2D 矩阵）+ AdamW（其余） |
-| 量化 | 参考图未标 | 路由专家 FP4；注意力投影与共享专家 FP8；索引 Q/K FP4 |
+| 量化 | **MXFP8**（权重 + 动态激活，`weight_block_size = [1,32]`）+ MoE **NVFP4** | 路由专家 FP4；注意力投影与共享专家 FP8；索引 Q/K FP4 |
 
 ---
 
@@ -254,6 +254,13 @@ v_j = c^N_j ∈ R^192            （value 只用 192 个非旋转维）
 
 ## 报告未披露项
 
-- M3.1-Flash 架构图中的 MoE 输出 `×2.0` 缩放，M4 报告未提及，无法确认是否沿用。
+M3.1-Flash 一列已由官方 `config.json` 与模型卡核实；仍缺失的是 M4 侧与个别实现细节。
+
 - M4 的 Dense FFN 中间维、词表大小 / LM Head 维度。
-- M3.1 的 partial RoPE 具体维数（参考图只写「partial RoPE」）；M4 明确为 `d_R = 64`。
+- M3.1 的 MoE 输出缩放 `routed_scaling_factor = 2.0` 是否被 M4 沿用——M4 报告未提及该参数。
+- M3.1 的索引键 4× 压缩：`config.json` 未暴露对应字段，该值来自架构图。
+- M3.1 官方未发布技术报告，其推理侧优化（是否有索引器独立部署、投机 softmax 等）无权威来源可核对。
+
+## M3.1-Flash 参数来源
+
+`MiniMaxAI/MiniMax-M3.1-Flash` 的 `config.json`（`model_type = minimax_m3_vl`）与模型卡。本文档中 M3.1 一列凡标注具体数值者，均来自这两个文件而非架构图推断。
