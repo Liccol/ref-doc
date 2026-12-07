@@ -43,9 +43,6 @@
       <rect x="240" y="392" width="520" height="32" rx="6" fill="#e6f4ea" stroke="#2e7d32" stroke-width="2.2"/>
       <text x="500" y="413" text-anchor="middle" font-size="13" font-weight="600">GemmaRMSNorm → MoE → ⊕</text>
 
-      <!-- 标注：MoE 位置 -->
-      <circle cx="772" cy="408" r="11" fill="#c0392b"/>
-      <text x="772" y="412.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">①</text>
 
       <path d="M500,438 L500,460" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 

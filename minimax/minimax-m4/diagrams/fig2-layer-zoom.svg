@@ -39,9 +39,6 @@
       <path d="M486,252 L514,252" stroke="#1a6fa8" stroke-width="2.2" fill="none" marker-end="url(#ah)"/>
       <text x="500" y="244" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1a6fa8">块索引</text>
 
-      <!-- ② badge -->
-      <circle cx="308" cy="186" r="11" fill="#c0392b"/>
-      <text x="308" y="190.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">②</text>
 
       <path d="M500,334 L500,362" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 
@@ -86,9 +83,6 @@
       <text x="500" y="604" text-anchor="middle" font-size="11.5" fill="#656d76">门控 g = γ·s / Σs：<tspan font-weight="600" fill="#1f2328">用无 bias 的原始 sigmoid 分数</tspan>在选中专家内归一化</text>
       <text x="500" y="624" text-anchor="middle" font-size="11.5" fill="#656d76">bias bₑ 只影响「选」，不影响「加权」</text>
 
-      <!-- ① badge -->
-      <circle cx="290" cy="492" r="11" fill="#c0392b"/>
-      <text x="290" y="496.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">①</text>
 
       <path d="M500,652 L500,682" stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#ah)"/>
 
