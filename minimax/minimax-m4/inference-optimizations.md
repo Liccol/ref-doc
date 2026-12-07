@@ -8,14 +8,17 @@
 
 ## 图示
 
-| 图 | 内容 |
-| --- | --- |
-| ![层内优化](diagrams/fig5-intra-layer.svg) | **图 5** 层内 6 项优化的确切落点 |
-| ![跨层优化](diagrams/fig6-inter-layer.svg) | **图 6** 跨层优化全景：5 项机制 |
-| ![前瞻时序](diagrams/fig4-lookahead-timeline.svg) | **图 4** 前瞻索引器 m = 2 跨层时序（含 MFlashKV 预取） |
-| ![依赖关系链](diagrams/fig7-dependency-chain.svg) | **图 7** 总钥匙：优化之间的依赖关系链 |
+7 张矢量图均为 SVG 自包含文件（白色底、深浅色模式均可显示），放大不失真。
 
----
+| 图 | 内容 | 位置 |
+| --- | --- | --- |
+| [图 1](diagrams/fig1-mainline.svg) | 主干总览：Dense 与 MoE 的分层 | [architecture.md](architecture.md) |
+| [图 2](diagrams/fig2-layer-zoom.svg) | 单层放大：MoE 与 Indexer 的确切位置 | [architecture.md](architecture.md) |
+| [图 3](diagrams/fig3-attention-block.svg) | 注意力块内部：Index / Main Branch 分工 | [architecture.md](architecture.md) |
+| [图 4](diagrams/fig4-lookahead-timeline.svg) | 前瞻索引器 m = 2 跨层时序 | 本文 §三 |
+| [图 5](diagrams/fig5-intra-layer.svg) | 层内 6 项优化的确切落点 | 本文 §一 |
+| [图 6](diagrams/fig6-inter-layer.svg) | 跨层优化全景：5 项机制 | 本文 §二 |
+| [图 7](diagrams/fig7-dependency-chain.svg) | 优化之间的依赖关系链 | 本文文末 |
 
 ---
 
