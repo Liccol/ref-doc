@@ -111,14 +111,25 @@
 
 所以准确说法是**部分串行**：串行的只有 `A_i → 稀疏注意力` 这一段，投影阶段可并行。
 
-**M3.1-Flash 的情况**：其架构图中 Index Branch 与 Main Branch 平级、共享同一输入 Hidden States，Index Q/K 用独立投影——结构上同样是「投影可并行、稀疏注意力必须等选块」。**关键差别在索引器输入来自哪里**。M4 报告式 (6)：
+**M3.1-Flash 的情况（已据 MSA 原始论文核实）**：结构上与 M4 相同——两条分支共享同一输入 `X`、Index Q/K 用独立投影，故同样是「投影可并行、稀疏注意力必须等选块」。但**其索引器与主分支的并行是「层内同批设备上的算子级并行」，不是 M4 那种跨层前瞻**。
+
+MSA 论文（arXiv:2606.13392，MiniMax-M3 与 M3.1-Flash 共用的注意力机制）Algorithm 1 给出的层内顺序是线性的：
 
 ```
-x_I_n = RMSNorm_n(x'_{n-m})   若 n ≥ m   ← M4 的前瞻
-        RMSNorm_n(x_n)        若 n < m   ← M3.1 的形态
+1: Q,K,V   ← X·W_q, X·W_k, X·W_v              // 主分支投影
+2: Q_idx,K_idx ← stopgrad(X)·W_q^idx, stopgrad(X)·W_k^idx   // 索引投影，独立权重
+3: M_idx ← BlockMaxPool(Q_idx, K_idx, B_k)    // 逐 GQA 组、因果
+4: I     ← TopK(M_idx, k)                    // 选块；local block 强制包含
+5: O     ← TopKAttn(Q, K, V, I)              // 只在选中块上做注意力
+6: output ← O·W_o
 ```
 
-M3.1 没有前瞻，索引器输入就是本层 `x_n`，**结构上零余量**——它必然落在本层关键路径内。M4 换成 `x'_{n-2}` 才打开了「2 个 MoE 块 + 1 个注意力块」的窗口。
+两点必须区分清楚：
+
+- **投影阶段可并行**——步骤 1 与步骤 2–4 无数据依赖（`Q_idx`/`K_idx` 只依赖 `X`，且 `stopgrad` 使其梯度不回传主干）。
+- **`I → 稀疏注意力` 必须串行**——步骤 5 依赖步骤 4 的输出。论文原文："the Main Branch **then** performs exact block-sparse attention over only the selected blocks"。
+
+**MSA 论文全文检索无 `lookahead` / `look-ahead` / `overlap` / `in parallel with` 等表述**，即 M3 / M3.1 一代**没有跨层前瞻**。其索引器输入就是本层 `X`（对应 M4 报告式 (6) 的 `n < m` 分支），**结构上零余量**——必然落在本层关键路径内。M4 换成 `x'_{n-2}` 才打开了「2 个 MoE 块 + 1 个注意力块」的窗口。
 
 **那 §3.3.1 说的「串行步骤」指什么**：指在超节点推理部署中，索引器不再能藏进任何人的时间里——既藏不进通信（通信太快），也藏不进主分支投影（decode 小 batch 下主分支投影是访存受限的小 GEMM，而索引器要在全部候选块上做 GEMM + max 归约 + TopK）。**这一段为推断**：报告只给了结论，未给时间分解。
 
@@ -130,9 +141,9 @@ M3.1 没有前瞻，索引器输入就是本层 `x_n`，**结构上零余量**�
 | --- | --- | --- |
 | KV 头数 | **4**（`num_key_value_heads = 4`，配 64 个 query 头 → 16:1 GQA） | **1**（配 128 个 query 头 → 128:1 共享 KV MQA） |
 | 选择集 | **4 组各自独立选块**，每组 Top-16 | **全 128 头共享唯一 `A_i`** |
-| 索引 query 头 | `sparse_num_index_heads = 4` | 16（每头代理 8 个 query 头，KL 对齐其平均注意力） |
-| 前瞻 | **无**——`sparse_attention_config` 中无任何 lookahead 字段 | `m = 2` |
-| 索引器输入 | 本层 `x_n` | 第 `n−2` 层的 pre-MoE 残差 `x′_{n−2}` |
+| 索引 query 头 | `sparse_num_index_heads = 4`——**每个 GQA 组一个索引 query 头**，另有 1 个跨组共享的索引 key 头 | 16（每头代理 8 个 query 头，KL 对齐其平均注意力） |
+| 前瞻 | **无**——`sparse_attention_config` 中无任何 lookahead 字段；MSA 论文全文亦无相关表述 | `m = 2` |
+| 索引器输入 | 本层 `X`（`Q_idx = stopgrad(X)·W_q^idx`） | 第 `n−2` 层的 pre-MoE 残差 `x′_{n−2}` |
 
 两条前提同时缺失：
 
@@ -140,6 +151,8 @@ M3.1 没有前瞻，索引器输入就是本层 `x_n`，**结构上零余量**�
 2. **没有单一选择集 → 索引器不廉价。** 4 个 KV 头意味着 4 组各选各的，索引器必须覆盖 4 种不同的检索模式（故配 4 个索引头）。M4 之所以能把索引器压到「可提前 2 层算、可独立部署」，前提正是共享 KV MQA 让选择集收敛为全局唯一 `A_i`——M4 报告式 (2) 明确写的是 "a set `A_i` of `k` blocks **shared across all `H_q` query heads**"。
 
 **顺带说明**：M3.1-Flash 官方**未发布技术报告**，其推理侧优化（是否有投机 softmax、功耗感知调优等）无权威来源可核对。模型卡只提到稀疏注意力全层化、QAT 与 DSpark 投机解码三项，部署侧推荐 SGLang / vLLM / TokenSpeed，均未涉及索引器独立部署。
+
+**但注意力机制本身有权威来源**：模型卡指向 MSA 论文（arXiv:2606.13392），M3 与 M3.1-Flash 共用该机制。论文第 4 节给出 kernel 级设计——`exp-free TopK`（因 softmax 保序，直接用原始分数选块，跳过 max/exp/sum）、`per-thread register top-k`、`KV-outer` 稀疏注意力、预调度 tile chunking 与两阶段 combine——**这些都是单卡算子级优化，不涉及跨层前瞻或索引器独立部署**。官方推理 kernel 开源于 `MiniMax-AI/MSA`。
 
 #### 索引器放在哪：四种部署形态对比
 
