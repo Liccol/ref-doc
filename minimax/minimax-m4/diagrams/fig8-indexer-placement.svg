@@ -1,0 +1,248 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 740" width="1180" height="740">
+<defs>
+<marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+<path d="M0,0 L9,4.5 L0,9 z" fill="#57606a"/>
+</marker>
+<marker id="ahO" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+<path d="M0,0 L9,4.5 L0,9 z" fill="#b7791f"/>
+</marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+
+<!-- ===== 顶部标题 ===== -->
+<text x="590" y="26" text-anchor="middle" font-size="17" font-weight="700" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引器（Index Branch）放在哪：三种部署形态对比</text>
+<text x="590" y="47" text-anchor="middle" font-size="11.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">同一套「前瞻 m = 2」索引器，在三种硬件/延迟配置下的三种放法。共同前提：第 n 层的块选择在第 n−2 层算出。</text>
+
+<!-- ================= 列 A：共置 ================= -->
+<rect x="20" y="62" width="360" height="58" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
+<text x="36" y="86" font-size="14" font-weight="700" fill="#c0392b"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">之前　共置 + 通信重叠</text>
+<text x="36" y="106" font-size="11" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">§3.1 原设计意图 · 索引器在主模型同一批设备上</text>
+
+<text x="40" y="142" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">设备布局</text>
+<rect x="40" y="150" width="320" height="130" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.6"/>
+<text x="54" y="171" font-size="11.5" font-weight="700" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主模型设备组（同一批卡）</text>
+<rect x="56" y="182" width="288" height="38" rx="5" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="200" y="206" text-anchor="middle" font-size="11.5" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主分支 Main Branch　128 query 头</text>
+<rect x="56" y="228" width="288" height="38" rx="5" fill="#fdf3e3" stroke="#b7791f" stroke-width="1.4"/>
+<text x="200" y="252" text-anchor="middle" font-size="11.5" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引分支 Index Branch　16 索引头</text>
+
+<text x="40" y="304" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">时间轴</text>
+<text x="40" y="330" font-size="11" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">通信</text>
+<rect x="130" y="318" width="6" height="16" fill="#8b949e"/>
+<rect x="190" y="318" width="6" height="16" fill="#8b949e"/>
+<rect x="250" y="318" width="6" height="16" fill="#8b949e"/>
+<rect x="310" y="318" width="6" height="16" fill="#8b949e"/>
+<text x="40" y="364" font-size="11" font-weight="700" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">关键路径</text>
+<rect x="130" y="350" width="55" height="26" fill="#1a6fa8"/>
+<rect x="185" y="350" width="45" height="26" fill="#b7791f"/>
+<rect x="230" y="350" width="55" height="26" fill="#1a6fa8"/>
+<rect x="285" y="350" width="45" height="26" fill="#b7791f"/>
+<rect x="330" y="350" width="30" height="26" fill="#1a6fa8"/>
+<text x="157" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主分支</text>
+<text x="207" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引</text>
+<text x="257" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主分支</text>
+<text x="307" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引</text>
+<text x="40" y="396" font-size="11" font-weight="700" fill="#c0392b"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">两者抢同一批设备 → 只能串行</text>
+<text x="40" y="414" font-size="10.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">通信极快，窗口里没有可重叠的空隙</text>
+
+<text x="40" y="450" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">关键路径长度</text>
+<rect x="40" y="458" width="320" height="26" rx="4" fill="#c0392b"/>
+<text x="200" y="475" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">100%（基准）</text>
+
+<rect x="40" y="500" width="320" height="140" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.4"/>
+<text x="54" y="523" font-size="12" font-weight="700" fill="#c0392b"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引器占用主模型的关键路径时间</text>
+<text x="54" y="546" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">原始动机：拿索引器计算去填通信空隙</text>
+<text x="54" y="566" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">隐含假设「通信足够慢，值得拿计算去填」</text>
+<text x="54" y="586" font-size="11" font-weight="700" fill="#c0392b"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">超节点上该假设不成立 → 重叠收益有限</text>
+<text x="54" y="612" font-size="10.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">报告未明说此前索引器如何并行（推测随主模型分片）</text>
+
+<!-- ================= 列 B：独立设备组 ================= -->
+<rect x="410" y="62" width="360" height="58" rx="7" fill="#eaf5ec" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="426" y="86" font-size="14" font-weight="700" fill="#2e7d32"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">现在　独立设备组</text>
+<text x="426" y="106" font-size="11" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">§3.3.1 常规推理配置 · 索引器解耦到单独一组设备</text>
+
+<text x="430" y="142" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">设备布局</text>
+<rect x="430" y="150" width="172" height="130" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.6"/>
+<text x="444" y="171" font-size="11.5" font-weight="700" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主模型设备组</text>
+<rect x="444" y="182" width="144" height="84" rx="5" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="516" y="216" text-anchor="middle" font-size="11.5" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主分支</text>
+<text x="516" y="236" text-anchor="middle" font-size="10.5" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">128 query 头</text>
+
+<rect x="638" y="150" width="112" height="130" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.6"/>
+<text x="650" y="171" font-size="11.5" font-weight="700" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引器设备组</text>
+<rect x="650" y="182" width="88" height="84" rx="5" fill="#fdf3e3" stroke="#b7791f" stroke-width="1.4"/>
+<text x="694" y="216" text-anchor="middle" font-size="11.5" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引分支</text>
+<text x="694" y="236" text-anchor="middle" font-size="10.5" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">16 索引头</text>
+
+<path d="M648,226 L594,226" stroke="#b7791f" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#ahO)"/>
+<text x="620" y="216" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">块 ID</text>
+
+<text x="430" y="304" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">时间轴</text>
+<text x="430" y="327" font-size="11" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引器组</text>
+<rect x="520" y="314" width="207" height="18" rx="3" fill="#b7791f"/>
+<text x="430" y="364" font-size="11" font-weight="700" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主模型组</text>
+<rect x="520" y="350" width="207" height="26" rx="3" fill="#1a6fa8"/>
+<text x="623" y="367" text-anchor="middle" font-size="10.5" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主分支（关键路径上已无索引器）</text>
+<path d="M727,332 L727,350" stroke="#b7791f" stroke-width="1.4" stroke-dasharray="3 2" fill="none" marker-end="url(#ahO)"/>
+<text x="430" y="396" font-size="11" font-weight="700" fill="#2e7d32"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">两条路径并行推进</text>
+<text x="430" y="414" font-size="10.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">代价：需跨设备传递块 ID</text>
+
+<text x="430" y="450" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">关键路径长度</text>
+<rect x="430" y="458" width="288" height="26" rx="4" fill="#2e7d32"/>
+<text x="574" y="475" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">≈ 90%　延迟 −10%</text>
+
+<rect x="430" y="500" width="320" height="140" rx="7" fill="#eaf5ec" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="444" y="523" font-size="12" font-weight="700" fill="#2e7d32"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">从「重叠」改为「并行」</text>
+<text x="444" y="546" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">重叠是零和的：索引器与通信抢同一段时间</text>
+<text x="444" y="566" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">并行是增量的：多花设备换一段关键路径</text>
+<text x="444" y="586" font-size="11" font-weight="700" fill="#2e7d32"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">代价：吞吐损失 &lt; 2%</text>
+<text x="444" y="612" font-size="10.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">报告未披露设备配比的具体数值</text>
+
+<!-- ================= 列 C：专用索引 rank ================= -->
+<rect x="800" y="62" width="360" height="58" rx="7" fill="#eef4fa" stroke="#1a6fa8" stroke-width="1.5"/>
+<text x="816" y="86" font-size="14" font-weight="700" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">极端　专用索引 rank</text>
+<text x="816" y="106" font-size="11" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">§3.3.5 Fast MegaEngine · 8 路 TP 中抽 1 张卡</text>
+
+<text x="820" y="142" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">设备布局</text>
+<rect x="820" y="150" width="320" height="130" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.6"/>
+<text x="834" y="171" font-size="11.5" font-weight="700" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">8 路 TP（1 张专持索引 + 7 张主分支）</text>
+
+<rect x="834" y="182" width="33" height="34" rx="4" fill="#fdf3e3" stroke="#b7791f" stroke-width="1.8"/>
+<text x="850" y="203" text-anchor="middle" font-size="9" font-weight="700" fill="#b7791f" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU0</text>
+<rect x="871" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="887" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU1</text>
+<rect x="908" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="924" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU2</text>
+<rect x="945" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="961" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU3</text>
+<rect x="982" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="998" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU4</text>
+<rect x="1019" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="1035" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU5</text>
+<rect x="1056" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="1072" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU6</text>
+<rect x="1093" y="182" width="33" height="34" rx="4" fill="#e8f2f9" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="1109" y="203" text-anchor="middle" font-size="9" fill="#1a6fa8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">GPU7</text>
+<text x="834" y="238" font-size="10.5" font-weight="700" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">Rank0 独占全部 68 层索引投影与压缩索引缓存</text>
+<text x="834" y="256" font-size="10.5" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">独自服务 16 个索引头；其余 7 rank 分担主分支</text>
+<text x="834" y="272" font-size="10.5" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">128 个 query 头</text>
+
+<text x="820" y="304" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">时间轴</text>
+<text x="820" y="326" font-size="11" fill="#b7791f"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">Rank0</text>
+<rect x="910" y="314" width="62" height="18" rx="3" fill="#b7791f"/>
+<rect x="982" y="314" width="62" height="18" rx="3" fill="#b7791f"/>
+<rect x="1054" y="314" width="62" height="18" rx="3" fill="#b7791f"/>
+<text x="820" y="364" font-size="11" font-weight="700" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">Rank 1–7</text>
+<rect x="940" y="350" width="62" height="26" rx="3" fill="#1a6fa8"/>
+<rect x="1012" y="350" width="62" height="26" rx="3" fill="#1a6fa8"/>
+<rect x="1084" y="350" width="56" height="26" rx="3" fill="#1a6fa8"/>
+<text x="971" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">层 n</text>
+<text x="1043" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">层 n+1</text>
+<text x="1112" y="367" text-anchor="middle" font-size="10" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">层 n+2</text>
+<text x="941" y="327" text-anchor="middle" font-size="9" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">层 n+1 索引</text>
+<text x="1013" y="327" text-anchor="middle" font-size="9" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">层 n+2 索引</text>
+<text x="1085" y="327" text-anchor="middle" font-size="9" fill="#ffffff"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">层 n+3 索引</text>
+<path d="M972,332 L972,350" stroke="#b7791f" stroke-width="1.4" stroke-dasharray="3 2" fill="none" marker-end="url(#ahO)"/>
+<text x="820" y="396" font-size="11" font-weight="700" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">Rank0 在第 n 层 kernel 内部算第 n+1 层索引</text>
+<text x="820" y="414" font-size="10.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">块 ID 经 16 字节 epoch 标签写入对端 arena</text>
+
+<text x="820" y="450" font-size="11" font-weight="700" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">关键路径长度</text>
+<rect x="820" y="458" width="320" height="26" rx="4" fill="#f6f8fa" stroke="#57606a" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="980" y="475" text-anchor="middle" font-size="11" fill="#57606a"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">报告未给延迟数字 · 定性：零主机同步</text>
+
+<rect x="820" y="500" width="320" height="140" rx="7" fill="#eef4fa" stroke="#1a6fa8" stroke-width="1.4"/>
+<text x="834" y="523" font-size="12" font-weight="700" fill="#1a6fa8"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引器彻底从关键路径摘除</text>
+<text x="834" y="546" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">代价：8 卡中少 1 卡可用于主分支</text>
+<text x="834" y="566" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">136 个 kernel（索引 rank 上 137 个）</text>
+<text x="834" y="586" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">构成单条依赖式 kernel 链</text>
+<text x="834" y="612" font-size="10.5" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">仅用于长尾请求的超低延迟实例</text>
+
+<!-- ===== 图例 ===== -->
+<rect x="20" y="658" width="14" height="14" rx="3" fill="#1a6fa8"/>
+<text x="40" y="670" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">主分支 Main Branch</text>
+<rect x="180" y="658" width="14" height="14" rx="3" fill="#b7791f"/>
+<text x="200" y="670" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">索引分支 Index Branch</text>
+<rect x="348" y="658" width="14" height="14" rx="3" fill="#8b949e"/>
+<text x="368" y="670" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">通信</text>
+<text x="430" y="670" font-size="11" fill="#656d76"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">注：列 B 的 90% 为报告「延迟降低约 10%」的直接换算，非逐段实测拆解；列 C 报告未给数字，故用虚线框表示不作量化比较。</text>
+<text x="20" y="700" font-size="11" font-weight="700" fill="#c0392b"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">适用边界：</text>
+<text x="82" y="700" font-size="11" fill="#1f2328"
+  font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif">列 B/C 是超节点上的结论。在通信慢的平台上，前瞻重叠本身有价值，独立部署会适得其反——它放弃了重叠收益，还要额外付跨设备传块 ID 的开销。</text>
+</svg>
