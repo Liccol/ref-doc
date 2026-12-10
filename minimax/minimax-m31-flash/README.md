@@ -8,6 +8,7 @@
 - [模型结构说明与完整参数表](architecture/README.md)：主干、MSA/indexer、残差、专家及视觉融合。
 - [逐步张量 shape 与数值流转详解](model_analyze.md)：输入接口、QKV/indexer、MoE 分发回收、prefill/decode 算例、视觉 patch、KV 分页、TP/EP 与量化存储；附固定版本配置和官方权重 header 抽样。
 - [全层测试：服务启动、测试命令、结果及边界](full/README.md)。
+- [服务启动、性能与精度测试命令汇总](TEST_COMMANDS.md)：双机启动、文本 128 并发性能、AIME2026 三轮精度。
 - [验证详单：逐轮比较、显存与失败诊断](full/VALIDATION_DETAILS.md)。
 - [减层 RL：当前证据状态和补验清单](reduced/README.md)。
 - [历史自动化命令（凭据已脱敏）](full/commands/historical-commands.txt)。
