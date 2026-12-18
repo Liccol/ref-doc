@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="624" viewBox="0 0 1040 624" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title>同一份权重，分别冷加载和在线更新</title>
+<rect x="0" y="0" width="1040" height="624" rx="0" fill="#f9fbfe"/>
+<rect x="30" y="24" width="7" height="35" rx="3" fill="#087567"/>
+<text x="56" y="51" font-size="29" text-anchor="start" font-weight="700" fill="#203953">同一份权重，分别冷加载和在线更新</text>
+<text x="1008" y="49" font-size="16" text-anchor="end" font-weight="700" fill="#087567">WEIGHT TRANSFER   /   01</text>
+<rect x="30" y="82" width="284" height="80" rx="12" fill="#edf2f7"/>
+<text x="172" y="114" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">选择用例</text>
+<text x="172" y="143" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">模型、后端、更新模式</text>
+<rect x="369" y="82" width="302" height="80" rx="12" fill="#edf2f7"/>
+<text x="520" y="114" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">确定权重布局</text>
+<text x="520" y="143" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">有序 ParamMeta 列表</text>
+<rect x="726" y="82" width="284" height="80" rx="12" fill="#edf2f7"/>
+<text x="868" y="114" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">按需生成权重</text>
+<text x="868" y="143" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">名称、seed、固定值</text>
+<path d="M314 122H364m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M671 122H721m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M868 162V184H170V199" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M170 199V211m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<rect x="30" y="216" width="284" height="80" rx="12" fill="#e7f1ff"/>
+<text x="172" y="248" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">① 写入临时权重</text>
+<text x="172" y="277" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">生成参考 checkpoint</text>
+<rect x="369" y="216" width="302" height="80" rx="12" fill="#e7f1ff"/>
+<text x="520" y="248" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">独立服务冷启动</text>
+<text x="520" y="277" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">加载同一 seed 的权重</text>
+<rect x="726" y="216" width="284" height="80" rx="12" fill="#e7f1ff"/>
+<text x="868" y="248" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">采集参考签名</text>
+<text x="868" y="277" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">保存输出，关闭参考服务</text>
+<path d="M314 256H364m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M671 256H721m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
+<rect x="30" y="358" width="284" height="80" rx="12" fill="#ddf6ef"/>
+<text x="172" y="390" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">② 启动在线服务</text>
+<text x="172" y="419" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">从 dummy 权重开始</text>
+<rect x="369" y="358" width="302" height="80" rx="12" fill="#ddf6ef"/>
+<text x="520" y="390" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">执行 IPC 或 HCCL</text>
+<text x="520" y="419" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">按计划更新并恢复调度</text>
+<rect x="726" y="358" width="284" height="80" rx="12" fill="#ddf6ef"/>
+<text x="868" y="390" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">每轮推理</text>
+<text x="868" y="419" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">记录文本与 logprobs</text>
+<path d="M314 398H364m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M671 398H721m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M868 296V326H170" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M170 326V353m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<text x="520" y="319" font-size="17" text-anchor="middle" font-weight="400" fill="#203953">释放参考服务显存后再启动在线服务</text>
+<path d="M868 438V459H520" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M520 459V480m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<rect x="165" y="485" width="710" height="80" rx="12" fill="#fff0da"/>
+<text x="520" y="517" font-size="22" text-anchor="middle" font-weight="700" fill="#884318">按 seed 对照每轮签名</text>
+<text x="520" y="546" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">先确认 dummy 与参考可区分，再验证更新后的推理结果</text>
+<text x="520" y="601" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">适用于 Target。若已命中对应参考缓存，可复用签名。Draft 的起点和判据见图 02。</text>
+</svg>

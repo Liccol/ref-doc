@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="570" viewBox="0 0 1040 570" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title>不同模型如何得到相同的权重元数据接口</title>
+<rect x="0" y="0" width="1040" height="570" rx="0" fill="#f9fbfe"/>
+<rect x="30" y="24" width="7" height="35" rx="3" fill="#087567"/>
+<text x="56" y="51" font-size="29" text-anchor="start" font-weight="700" fill="#203953">不同模型如何得到相同的权重元数据接口</text>
+<text x="1008" y="49" font-size="16" text-anchor="end" font-weight="700" fill="#087567">WEIGHT TRANSFER   /   03</text>
+<rect x="28" y="87" width="234" height="80" rx="12" fill="#e7f1ff"/>
+<text x="145" y="119" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">标准 HF 构造</text>
+<text x="145" y="148" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">Qwen、GLM5.1 等</text>
+<rect x="278" y="87" width="234" height="80" rx="12" fill="#e7f1ff"/>
+<text x="395" y="119" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">自定义构造</text>
+<text x="395" y="148" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">GLM5.3 Flash</text>
+<rect x="528" y="87" width="234" height="80" rx="12" fill="#ddf6ef"/>
+<text x="645" y="119" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">官方模型源码</text>
+<text x="645" y="148" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">Step5 VL</text>
+<rect x="778" y="87" width="234" height="80" rx="12" fill="#ddf6ef"/>
+<text x="895" y="119" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">索引和分片头</text>
+<text x="895" y="148" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">DeepSeek V4.1</text>
+<path d="M145 167V188H395V167" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M270 188V221m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M645 167V221m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M895 167V221m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<rect x="28" y="226" width="484" height="80" rx="12" fill="#e7f1ff"/>
+<text x="270" y="258" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">枚举 meta 参数与 buffer</text>
+<text x="270" y="287" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">展开融合专家、修正形状、转换名称</text>
+<rect x="528" y="226" width="234" height="80" rx="12" fill="#ddf6ef"/>
+<text x="645" y="258" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">子进程提取</text>
+<text x="645" y="287" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">TP1 · state_dict</text>
+<rect x="778" y="226" width="234" height="80" rx="12" fill="#ddf6ef"/>
+<text x="895" y="258" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">筛选与布局还原</text>
+<text x="895" y="287" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">识别量化格式</text>
+<path d="M270 306V337H895V306M645 306V337" stroke="#688098" stroke-width="2.5" fill="none"/>
+<path d="M520 337V365m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<rect x="215" y="370" width="610" height="80" rx="12" fill="#edf2f7"/>
+<text x="520" y="402" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">有序 ParamMeta 列表</text>
+<text x="520" y="431" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">各训练 rank 的名称、dtype、shape 和归属一致</text>
+<path d="M520 450V473m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
+<rect x="28" y="478" width="984" height="67" rx="12" fill="#fff0da"/>
+<text x="520" y="519" font-size="22" text-anchor="middle" font-weight="700" fill="#884318">按模型规则生成张量   ·   保留采样设备、固定值和特殊 buffer 的差异</text>
+</svg>
