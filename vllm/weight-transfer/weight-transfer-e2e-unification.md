@@ -2,7 +2,7 @@
 
 审查基准为 [PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 [9a907d1c8](https://github.com/Liccol/vllm-ascend/commit/9a907d1c855aaa52526e45811d43c50b0f728da6)，基于 main `1f99dd21f`，配套 vLLM [d85892a64](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/distributed/weight_transfer/base.py#L191-L251)。报告只做源码审查。节点数按装饰器静态展开，未运行 pytest 或 NPU，不沿用变基前的通过率。
 
-**图解导航**　[01 总流程](assets/e2e/target-flow.svg) · [02 更新时序](assets/e2e/update-order.svg) · [03 模型适配](assets/e2e/model-layout.svg)　点击图片可查看原图。
+**读图方式**　先沿蓝色实线看同一个 Qwen3.8 IPC 用例如何跑完，再横向看绿色虚线对应的模型差异。虚线表示同一步骤的处理差异，不表示并发执行。图 03 用相同步骤编号定位整改点。
 
 ## 结论与决策
 
@@ -19,9 +19,17 @@
 
 ## 1. 现有流程
 
-[![Target 冷启动参考与在线更新流程](assets/e2e/target-flow.svg)](assets/e2e/target-flow.svg)
+[![01　从用例导入到随机权重生成](assets/e2e/target-flow.png)](assets/e2e/target-flow.png)
 
-**图 01　Target 冷启动参考与在线更新流程**　顺着箭头读。先取得冷启动签名，关闭参考服务，再让在线服务接收相同 seed 的权重。
+**图 01　从用例导入到随机权重生成**　[编辑源文件](assets/e2e/target-flow.drawio)
+
+**沿 Qwen3.8 走一遍**　[入口文件](https://github.com/Liccol/vllm-ascend/blob/9a907d1c8/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L16-L22) 将 Case 交给 IPC runner。工厂选中 Qwen38WeightSource，读取配置并缩到四层。模型在 meta 设备上只提供布局，PLE 的乘数、词表大小和偏移量按配置生成。其余随机权重等到写盘或发送时才逐个生成。普通 HF 路径无需下载完整预训练权重。
+
+[![02　从参考权重到在线校验](assets/e2e/update-order.png)](assets/e2e/update-order.png)
+
+**图 02　从参考权重到在线校验**　[编辑源文件](assets/e2e/update-order.drawio)
+
+**看一次更新是否生效**　首次需要参考时，测试写入 checkpoint 并冷加载，取得参考签名后释放设备。随后启动 TP2 在线服务，先记录 dummy 签名，再发送相同 seed 对应的权重。Qwen3.8 的两个训练 rank 都要在发送后清缓存并完成同步，才能唤醒 KV。两轮 A 的签名都要与冷启动一致。若第二轮错误地保留第一轮的 A，这组用例无法区分，需另用 A/B 对照。
 
 ### 1.1 从 pytest 到在线推理
 
@@ -38,10 +46,6 @@
 | 清理 | 退出训练引擎、回收 peer 和进程组、关闭服务及临时目录。异常时也要执行，且不能在传输失败后恢复调度 | [npu_ipc.py:194–208](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L194-L208)、[npu_ipc.py:295–314](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L295-L314)、[hccl.py:111–116](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/hccl.py#L111-L116)、[draft.py:270–275](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/draft.py#L270-L275) |
 
 ### 1.2 传输方式和实际判据
-
-[![IPC、HCCL 与 Draft 的更新时序](assets/e2e/update-order.svg)](assets/e2e/update-order.svg)
-
-**图 02　IPC、HCCL 与 Draft 的更新时序**　每列从上向下读。重点看恢复调度的时机，以及底部的权重序列。A → A 能检查重复加载，A → B → A 还能检查新值是否生效和能否恢复。
 
 | 路径 | 设备与轮次 | 不可丢的操作 | 能证明什么 |
 |---|---|---|---|
@@ -68,10 +72,6 @@ Draft 已由 `run_draft_weight_transfer` 统一调度，两个后端只提供 tr
 
 ## 2. 模型特异性逐项对照
 
-[![模型布局来源与 ParamMeta 汇合路径](assets/e2e/model-layout.svg)](assets/e2e/model-layout.svg)
-
-**图 03　模型布局来源与 ParamMeta 汇合路径**　左侧两条路径可以共用 HF 参数枚举。右侧两个模型各自取得布局，之后再统一张量遍历。
-
 | 模型与位置 | 布局、采样或启动特例 | 统一方式与保留边界 |
 |---|---|---|
 | Qwen3.5 [case.py:138–162](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/case.py#L138-L162) | 多模态配置中只枚举 text_config，切到 CausalLM，前缀 `model.language_model.`，四层含线性和全注意力 | 复用 HF 路径。两后端均显式测 direct、layerwise，矩阵规则与模型结构分开 |
@@ -92,6 +92,10 @@ HF 参数按 **原名 → namespace 前缀 → 融合专家展开 → checkpoint
 `_sampled_tensor` 已统一基本采样。普通 HF 在设备上按目标 dtype 采样。V4.1、Step5 在 CPU 以 FP32 采样后转换。普通浮点范围为 ±0.02，指定 norm 为 0.9–1.1。路由表按行 top-k 保证不重复，前提是 top_k 不超过专家数。见 [weight_source.py:189–243](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L189-L243)、[weight_source.py:356–373](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L356-L373)、[weight_source.py:965–978](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L965-L978)、[weight_source.py:1067–1082](https://github.com/Liccol/vllm-ascend/blob/9a907d1c855aaa52526e45811d43c50b0f728da6/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1067-L1082)。比较结果时固定采样设备和名称，不能为了减少分支统一搬到 CPU。
 
 ## 3. 相似操作、可统一的方法和边界
+
+[![03　整改位置和保留边界](assets/e2e/model-layout.png)](assets/e2e/model-layout.png)
+
+**图 03　整改位置和保留边界**　[编辑源文件](assets/e2e/model-layout.drawio)
 
 下列方法名是建议，非当前已存在接口。优先改已有文件，保持每次提交可以独立回退。
 
@@ -205,3 +209,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 日期 | 内容 | 代码基准 |
 |---|---|---|
 | 2026-12-18 | 梳理权重更新流程、模型差异与统一建议。补充三张 SVG 流程图、图解导航和原图链接。 | `9a907d1c8` |
+| 2026-12-18 | 采用 Draw.io 重绘。图 01、02 串联 12 个测试步骤，横向标明模型差异。图 03 对应整改文件与优先项。 | `9a907d1c8` |
