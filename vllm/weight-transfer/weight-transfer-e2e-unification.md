@@ -4,6 +4,14 @@
 
 **读图方式**　先沿蓝色实线看同一个 Qwen3.8 IPC 用例如何跑完，再横向看绿色虚线对应的模型差异。虚线表示同一步骤的处理差异，不表示并发执行。图 03 用相同步骤编号定位整改点。
 
+## 整改进度
+
+**已完成 Qwen Target 参数化统一**（[e937b2ff7](https://github.com/Liccol/vllm-ascend/commit/e937b2ff792c7b0c968d21590c63b745deb8411d)）。下文保留原审查基准。第 3 节和第 4.1 节中 Qwen reload 部分已落地，Draft 参数化和快照仍为建议。
+
+- [pytest_model_cases](https://github.com/Liccol/vllm-ascend/blob/e937b2ff7/tests/e2e/common/rlhf/weight_transfer/case.py#L595-L620) 接收可选的 `reload_modes`。不传时保持原有二元参数，传入时按声明顺序展开第三个参数。packed 暂时只取首个模式作为跳过占位。
+- IPC 和 HCCL 的 Qwen3.5 都传入 layerwise、direct。Qwen3.8 仅在 IPC 传入 layerwise。未改传输逻辑和断言。
+- 在已有 Ascend 环境（vLLM `ebf0f0c00c`）隔离收集前后两份测试树。各 27 个节点，顺序、ID、参数、e2e_model 和跳过标记一致。只做了收集检查，当前配套硬件验证仍待执行。
+
 ## 结论与决策
 
 **优先统一权重源怎样产出张量、Target 怎样对照参考结果、IPC 两个 rank 怎样完成同一轮发送。** 继续保留 `meta_model_builder`。一个模型只需改变构造时，写一个构造函数即可。只有元数据来源、采样或落盘协议确实变化时才用专用 WeightSource。
@@ -210,3 +218,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 |---|---|---|
 | 2026-12-18 | 梳理权重更新流程、模型差异与统一建议。补充三张 SVG 流程图、图解导航和原图链接。 | `9a907d1c8` |
 | 2026-12-18 | 采用 Draw.io 重绘。图 01、02 串联 12 个测试步骤，横向标明模型差异。图 03 对应整改文件与优先项。 | `9a907d1c8` |
+| 2026-12-18 | 合并 Qwen Target reload 参数展开，补充前后收集对比。 | `e937b2ff7` |
