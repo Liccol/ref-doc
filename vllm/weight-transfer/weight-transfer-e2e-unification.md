@@ -1,16 +1,54 @@
 # Weight Transfer E2E 流程、模型差异与代码统一建议
 
-审查基准为 [PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 [9a907d1c8](https://github.com/Liccol/vllm-ascend/commit/9a907d1c855aaa52526e45811d43c50b0f728da6)，基于 main `1f99dd21f`，配套 vLLM [d85892a64](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/distributed/weight_transfer/base.py#L191-L251)。报告只做源码审查。节点数按装饰器静态展开，未运行 pytest 或 NPU，不沿用变基前的通过率。
+审查基准为 [PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 [9a907d1c8](https://github.com/Liccol/vllm-ascend/commit/9a907d1c855aaa52526e45811d43c50b0f728da6)，基于 main `1f99dd21f`，配套 vLLM [d85892a64](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/distributed/weight_transfer/base.py#L191-L251)。初版只做源码审查，最新验证见整改进度。节点数按装饰器静态展开，未运行 pytest 或 NPU，不沿用变基前的通过率。
 
 **读图方式**　先沿蓝色实线看同一个 Qwen3.8 IPC 用例如何跑完，再横向看绿色虚线对应的模型差异。虚线表示同一步骤的处理差异，不表示并发执行。图 03 用相同步骤编号定位整改点。
 
 ## 整改进度
 
-**已完成 Qwen Target 参数化统一**（[e937b2ff7](https://github.com/Liccol/vllm-ascend/commit/e937b2ff792c7b0c968d21590c63b745deb8411d)）。下文保留原审查基准。第 3 节和第 4.1 节中 Qwen reload 部分已落地，Draft 参数化和快照仍为建议。
+第一阶段完成 Target 用例参数化。[本轮差异](https://github.com/Liccol/vllm-ascend/compare/e937b2ff7...050c30312) 基于此前已合并两个 Qwen 包装函数的 `e937b2ff7`。后文流程图和第 1–5 节保留原审查基准。Draft、权重生成和快照逻辑未在本轮调整。
 
-- [pytest_model_cases](https://github.com/Liccol/vllm-ascend/blob/e937b2ff7/tests/e2e/common/rlhf/weight_transfer/case.py#L595-L620) 接收可选的 `reload_modes`。不传时保持原有二元参数，传入时按声明顺序展开第三个参数。packed 暂时只取首个模式作为跳过占位。
-- IPC 和 HCCL 的 Qwen3.5 都传入 layerwise、direct。Qwen3.8 仅在 IPC 传入 layerwise。未改传输逻辑和断言。
-- 在已有 Ascend 环境（vLLM `ebf0f0c00c`）隔离收集前后两份测试树。各 27 个节点，顺序、ID、参数、e2e_model 和跳过标记一致。只做了收集检查，当前配套硬件验证仍待执行。
+| 提交 | 修改位置与决策 |
+| --- | --- |
+| `98994f6bf` | [case.py:577–600](https://github.com/Liccol/vllm-ascend/blob/050c30312/tests/e2e/common/rlhf/weight_transfer/case.py#L577-L600) 取消 full_transfer_matrix。调用方选择模型和打包方式。UT 直接引用 QWEN35_CASE，去掉按全局列表下标取模型的依赖。 |
+| `6141771dd` | [IPC Target](https://github.com/Liccol/vllm-ascend/tree/050c30312/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target) 合并 MiniMax M3/M3.1 的测试入口。Step5 显式指定 layerwise。Qwen3.5 的 packed 仅保留原有 layerwise 跳过节点，避免为 direct 新增空跑。 |
+| `050c30312` | [target.py:9–19](https://github.com/Liccol/vllm-ascend/blob/050c30312/tests/e2e/common/rlhf/weight_transfer/target.py#L9-L19) 按 backend 只导入所需 runner。IPC、HCCL 仍独立调度，分别管理进程和设备。[hccl.py:51–67](https://github.com/Liccol/vllm-ascend/blob/050c30312/tests/e2e/common/rlhf/weight_transfer/hccl.py#L51-L67) 仅在指定模式时设置 VLLM_RELOAD_MODE。 |
+
+**如何声明组合**　`pytest_model_cases(*model_cases, backends=("npu_ipc",), packed_modes=(False,), reload_modes=(None,))` 只在一次调用内做笛卡尔积。None 沿用环境设置。不同模型支持范围不同就分开声明，见 [Qwen IPC:17–28](https://github.com/Liccol/vllm-ascend/blob/050c30312/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L17-L28)。
+
+**自检**　对比前后 pytest 收集结果和拦截的 runner 入参，均为 27 个节点。15 个 Target 的执行参数、顺序、模型标记和跳过规则一致，12 个 Draft 未改。MiniMax 两项及 Step5 的节点 ID 变化，外部按旧 ID 点跑需更新。双后端 × 两种打包 × 两种 reload 的 8 组参数展开检查通过，仅验证参数生成。11 个文件通过 Ruff 检查、格式检查和 git diff --check。
+
+### 第一阶段硬件验证
+
+在 Ascend A3 上验证 `050c3031291cc2c159a31c869cded1fdbed81c55`。CANN 9.3.0.P253、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216、Transformers 5.19.0。两套环境均按提交核对 Python 源码，复用容器已有二进制扩展及算子。main 的版本字符串仍来自镜像 ebf0f0c00，tag 使用本地生成的版本信息，未从源码重编译。
+
+| 两卡任务 | main d85892a64 | v0.35.0 4cc0dd4cb | 日志编号 |
+| --- | --- | --- | --- |
+| Weight Transfer UT | 194 通过 | 194 通过 | ut2 / tagut |
+| IPC GLM-5.1、5.3 Flash | 2 通过 | 2 通过 | 0 |
+| HCCL Qwen3.5 | 2 通过、1 跳过 | 2 通过、1 跳过 | 1 |
+| IPC Qwen3.5、3.8 | 3 通过、1 跳过 | 3 通过、1 跳过 | 2 |
+| IPC MiniMax M3、M3.1 | 2 通过 | 2 通过 | 3 |
+| IPC DeepSeek V4 Vision | 1 通过、1 跳过 | 1 通过、1 跳过 | 4 |
+| IPC DeepSeek V4.1，关闭 Engram | 1 通过 | 1 通过 | 5 |
+
+IPC 使用 TP2，HCCL 使用 TP1 和独立训练卡。Qwen3.5 两个后端均运行 layerwise 和 direct。HCCL direct 按 20260915 → 20260916 → 20260915 更新并逐轮对照参考推理结果。同种子重复加载只验证重复路径。三项 packed 沿用仓内跳过标记，原因是接收缓冲跨流读写顺序问题（#18726）。Step5 需要 A5，Draft 仅核对收集结果。尚未满足完整合入验证要求。
+
+首轮隔离环境缺少 examples/rl 和自定义算子 vendors 目录，分别导致 UT 初始化报错和服务启动失败。补齐同提交样例及容器算子后重跑。记录保留在本地 `190-phase1-050c30312.tar.gz`，最终结果见 ut2.log、tagut.log、main0–5.log、tag0–5.log 及对应退出码。以下命令在两套独立源码目录分别执行。
+
+每套 Qwen 日志均有 18 条 Failed to load weights（HCCL 2、IPC 16），各任务退出时还有 resource_tracker 清理提示。推理结果对照通过，未逐张量核验，也未确定资源告警归因。
+
+```bash
+export PYTHONPATH="$PWD:$PYTHONPATH" VLLM_USE_MODELSCOPE=True PYTHONDONTWRITEBYTECODE=1 VLLM_RL_TEST_DEVICE_INDEX=0
+p=tests/e2e/pull_request/two_card/rlhf/weight_transfer
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -m pytest -q -rs tests/ut/distributed/weight_transfer
+ASCEND_RT_VISIBLE_DEVICES=0,1 python -m pytest -vs -rs "$p/ipc/target/test_glm_ipc.py"
+ASCEND_RT_VISIBLE_DEVICES=2,3 python -m pytest -vs -rs "$p/hccl/target/test_qwen_hccl.py"
+ASCEND_RT_VISIBLE_DEVICES=4,5 python -m pytest -vs -rs "$p/ipc/target/test_qwen_ipc.py"
+ASCEND_RT_VISIBLE_DEVICES=6,7 python -m pytest -vs -rs "$p/ipc/target/test_minimax_ipc.py"
+ASCEND_RT_VISIBLE_DEVICES=8,9 python -m pytest -vs -rs "$p/ipc/target/test_deepseek_vision_ipc.py"
+ASCEND_RT_VISIBLE_DEVICES=10,11 python -m pytest -vs -rs "$p/ipc/target/test_deepseek_ipc.py"
+```
 
 ## 结论与决策
 
@@ -219,3 +257,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-18 | 梳理权重更新流程、模型差异与统一建议。补充三张 SVG 流程图、图解导航和原图链接。 | `9a907d1c8` |
 | 2026-12-18 | 采用 Draw.io 重绘。图 01、02 串联 12 个测试步骤，横向标明模型差异。图 03 对应整改文件与优先项。 | `9a907d1c8` |
 | 2026-12-18 | 合并 Qwen Target reload 参数展开，补充前后收集对比。 | `e937b2ff7` |
+| 2026-12-20 | 完成 Target 参数化、独立后端分派，补充节点对照及两套 A3 实测结果。 | 050c30312 |
