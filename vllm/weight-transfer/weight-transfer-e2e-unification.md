@@ -8,7 +8,18 @@
 
 ### 第三阶段，统一生成权重和准备 checkpoint
 
-按当前优先级先做第三阶段，第二阶段的权重序列和断言仍保持原状。[草稿 PR #27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 从第一阶段 #26932 的 `e8251df3b` 分支点开发。[独立差异](https://github.com/Liccol/vllm-ascend/compare/e8251df3b...46e594d02) 只有 weight_source.py 一处文件，+60/−79。上游 main 比较暂含第一阶段改动。
+按当前优先级先做第三阶段，第二阶段的权重序列和断言仍保持原状。[草稿 PR #27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 从第一阶段 #26932 的 `e8251df3b` 分支点开发。[独立差异](https://github.com/Liccol/vllm-ascend/compare/e8251df3b...ce45119c8) 只有 weight_source.py 一处文件，+87/−122。上游 main 比较暂含第一阶段改动。
+
+#### 第三阶段追加的两项统一
+
+[相对 46e594d02 的改动](https://github.com/Liccol/vllm-ascend/compare/46e594d02...ce45119c8) 只涉及 weight_source.py，新增 45 行、删除 61 行。
+
+- [6cb1ee10f](https://github.com/Liccol/vllm-ascend/blob/ce45119c8/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L253-L297) 用一个 _make_tensor(meta) 处理固定 buffer、固定值和随机采样。子类声明采样设备、归一化后缀、路由表后缀及固定值。保留 buffer 的形状和 dtype 检查以及独立拷贝。
+- [ce45119c8](https://github.com/Liccol/vllm-ascend/blob/ce45119c8/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L298-L308) 统一 iter_full()。普通 HF 与 V4.1 保持原有 no_grad 作用域。Step5 在 CPU 生成并完成 dtype 转换，写盘直接消费 _iter_tensors()，仅在线传输搬到目标设备。
+
+最终提交 ce45119c8ee2ef0c1658086b92fd78bd7f816d25 对照 46e594d02 复跑下方同一组 CPU 和 A3 验证。10,172 个张量和落盘检查一致。另在 A3 验证 Step5 的 101 个张量，连续两次设备迭代读回摘要与旧提交和 CPU 一致，A5 整模型尚未验证。main 与 tag 各 194 UT 通过、28 项收集、6 项 unpacked 和 2 项临时解除标记的 packed 通过。原有 layerwise 加载告警仍在。全仓 format.sh ci 仍因 Windows 下的 clang-format、Bash、shellcheck 和 Python 启动路径失败。Ruff、typos、diff 及独立执行的 logger、长函数、符号形状检查通过。归档为 190-phase3-ce45119c8.tar.gz，含 25 份退出码、基线摘要及诊断脚本。
+
+#### 前两次提交及验证记录
 
 - [6bbc0ff80](https://github.com/Liccol/vllm-ascend/blob/6bbc0ff80/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L247-L272) 统一 metadata、case_id 和按顺序生成张量的循环。普通 HF 与 V4.1 用 iter_full()，Step5 写盘直接使用 CPU 生成器，在线才搬到设备。只缓存 ParamMeta，每轮重新生成权重。未改变模型特有的 shape、dtype、采样设备和 seed。
 - [46e594d02](https://github.com/Liccol/vllm-ascend/blob/46e594d02/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L77-L97) 复用资产复制、目录准备和单张量字节计算。保留单文件、Qwen3.8 generated 分片、V4.1 索引、Step5 配置覆盖与 Draft 子目录。
@@ -332,3 +343,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-20 | 完成 Target 参数化、独立后端分派，补充节点对照及两套 A3 实测结果。 | 050c30312 |
 | 2026-12-20 | 合并 main #22162，补充原分支对照、packed 专项实验和后续阶段验收条件。 | e8251df3b |
 | 2026-12-20 | 优先完成第三阶段，补充双版本实测及生成、落盘一致性验证。 | 46e594d02 |
+| 2026-12-20 | 统一单张量生成和在线迭代入口，补充 Step5 设备读回以及双配套结果。 | ce45119c8 |
