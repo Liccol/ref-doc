@@ -6,6 +6,20 @@
 
 ## 整改进度
 
+### 第三阶段，统一生成权重和准备 checkpoint
+
+按当前优先级先做第三阶段，第二阶段的权重序列和断言仍保持原状。[草稿 PR #27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 从第一阶段 #26932 的 `e8251df3b` 分支点开发。[独立差异](https://github.com/Liccol/vllm-ascend/compare/e8251df3b...46e594d02) 只有 weight_source.py 一处文件，+60/−79。上游 main 比较暂含第一阶段改动。
+
+- [6bbc0ff80](https://github.com/Liccol/vllm-ascend/blob/6bbc0ff80/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L247-L272) 统一 metadata、case_id 和按顺序生成张量的循环。普通 HF 与 V4.1 用 iter_full()，Step5 写盘直接使用 CPU 生成器，在线才搬到设备。只缓存 ParamMeta，每轮重新生成权重。未改变模型特有的 shape、dtype、采样设备和 seed。
+- [46e594d02](https://github.com/Liccol/vllm-ascend/blob/46e594d02/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L77-L97) 复用资产复制、目录准备和单张量字节计算。保留单文件、Qwen3.8 generated 分片、V4.1 索引、Step5 配置覆盖与 Draft 子目录。
+
+**与第一阶段对照**　CPU 上分别遍历两次，逐项验证名称、顺序、shape、dtype，比较完整张量字节的 SHA-256 及 packed 缓冲大小。Qwen3.5 3,136 个、Qwen3.8 6,247 个、GLM-5.3 Flash 132 个、V4.1 556 个、Step5 101 个，共 10,172 个，全部一致。另读回 Step5 的 15 个分片、Qwen3.8 的 11 个分片、V4.1 的 2 个分片及 DFlash 主模型和 draft 单文件，配置、适用的索引和张量内容摘要一致。初次读回脚本保留了文件映射，两版均在临时目录清理时报错。释放映射后全部重跑通过。
+
+**硬件验证**　提交 `46e594d02320a7132b78e09f9719da800fbe0123`，复用下节 A3 环境与二进制扩展。vLLM main `d85892a64` 和 v0.35.0 `4cc0dd4cb` 各 194 UT 通过，收集各 28 项。每套运行 6 项 unpacked（IPC TP2 的 GLM-5.3、Qwen3.8、V4.1 direct、V4 Vision，HCCL TP1 加训练卡的 Qwen3.5 direct 和 DFlash）及隔离移除 Target packed 跳过标记的 Qwen3.5 IPC、HCCL layerwise 各 1 项，全部通过。HCCL direct 验证 A/B/A。命令见 PR 正文，本地日志与对照脚本见 `190-phase3-46e594d02.tar.gz`，首次清理失败见 files 日志，最终读回结果见 save 日志。
+
+**边界**　Step5 未运行 A5 硬件。layerwise 日志仍有旋转位置编码、DFlash 等加载告警。Windows 的全仓 format.sh ci 未通过，涉及 typos、clang-format、shellcheck、Bash 和 Python 路径。Ruff、diff、独立执行的 logger、符号形状、长函数和改动文件拼写检查通过。无新增 CI 节点或生产路径改动。
+
+
 ### 合并 main 后的 packed 专项复测
 
 [合并提交 e8251df3b](https://github.com/Liccol/vllm-ascend/commit/e8251df3b1e9c01e22937a215594d6c3da0127be) 纳入 main `96e218c8f` 的 [#22162](https://github.com/vllm-project/vllm-ascend/pull/22162)。沿用 Engram 第 1 层和 CPU offload，显式声明 direct、layerwise。当前收集 28 项，比原 27 项多一个 V4.1 节点。对照 96e218c8f 和 e8251df3b，28 个节点的顺序、Target 执行参数、模型标记和跳过条件一致。MiniMax 两项和 Step5 的节点 ID 变化。13 个文件通过 Ruff 和 diff 检查。第一阶段按 Target 参数化范围已完成。下方的 050c30312 全量 A3 Target 结果只代表合并前。
@@ -58,7 +72,7 @@ python -m pytest -vs -rs "$p/hccl/draft/test_qwen_hccl.py" -k 'packed and not un
 | --- | --- | --- |
 | 第一阶段收尾 | Target 的模型、backend、packed、reload 参数及 GLM 构造、ParamMeta 已统一。单独评估恢复 packed，保留 DeepSeek Draft 的 #20205 独立限制。 | 合并 main 后 28 项，16 Target、12 Draft。恢复时按实际支持组合逐项检查标记，不扩成全模型笛卡尔积。Step5 留在 A5。 |
 | 第二阶段，验证权重是否真的变化 | `reference_check.py:309–330`、`hccl.py:66–115`、`npu_ipc.py:164–215`。统一按每轮期望签名验证 dummy、轮数和结果。给代表用例使用 A/B/A。IPC 两个 trainer 使用同一 seed 序列，避免只改 rank 0。 | A 与 B 冷加载可区分，第二轮错误回放 A 必须失败，恢复结果等于 A。保留其他低成本的重复加载用例，记录额外冷启动成本。 |
-| 第三阶段，生成权重和落盘 | `weight_source.py:356–445、959–1019、1063–1110`。先统一 _make_tensor(meta) 和按 metadata 顺序遍历，再单独提取目录、资源复制和字节计算。 | 对照完整 name、dtype、shape、顺序和同 seed 内容摘要。保留 Qwen3.8 固定 buffer、V4.1 分片头和 Engram 规则、Step5 CPU 生成及独立进程。核对 checkpoint 索引。 |
+| 第三阶段，已提交 #27263 | `weight_source.py:356–445、959–1019、1063–1110`。先统一 _make_tensor(meta) 和按 metadata 顺序遍历，再单独提取目录、资源复制和字节计算。 | 对照完整 name、dtype、shape、顺序和同 seed 内容摘要。保留 Qwen3.8 固定 buffer、V4.1 分片头和 Engram 规则、Step5 CPU 生成及独立进程。核对 checkpoint 索引。 |
 | 第四阶段，IPC 生命周期 | `npu_ipc.py:90–98、179–189、228–235`。先合并 barrier、send_weights、empty_cache、barrier，再评估进程组与清理逻辑。 | 两端 barrier 次序相同。保持 Target 的 sleep、分阶段 wake 和 Draft 的 role 切换独立。验证异常、超时及下一次建组。 |
 | 第五阶段，Draft | `ipc/draft`、`hccl/draft` 抽取模型 ID 和标记。检查 `draft.py:118–133、223–272` 与 `reference_check.py:417–491` 的重复快照。 | 保留所有 rank 的权重摘要、地址、DFlash 派生张量、图回放和目标模型隔离断言。IPC Draft 当前固定 unpacked，不能仅增加参数就宣称支持 packed。 |
 
@@ -317,3 +331,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-18 | 合并 Qwen Target reload 参数展开，补充前后收集对比。 | `e937b2ff7` |
 | 2026-12-20 | 完成 Target 参数化、独立后端分派，补充节点对照及两套 A3 实测结果。 | 050c30312 |
 | 2026-12-20 | 合并 main #22162，补充原分支对照、packed 专项实验和后续阶段验收条件。 | e8251df3b |
+| 2026-12-20 | 优先完成第三阶段，补充双版本实测及生成、落盘一致性验证。 | 46e594d02 |
