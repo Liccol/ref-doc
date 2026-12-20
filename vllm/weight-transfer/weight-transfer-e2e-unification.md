@@ -6,6 +6,64 @@
 
 ## 整改进度
 
+### 合并 main 后的 packed 专项复测
+
+[合并提交 e8251df3b](https://github.com/Liccol/vllm-ascend/commit/e8251df3b1e9c01e22937a215594d6c3da0127be) 纳入 main `96e218c8f` 的 [#22162](https://github.com/vllm-project/vllm-ascend/pull/22162)。沿用 Engram 第 1 层和 CPU offload，显式声明 direct、layerwise。当前收集 28 项，比原 27 项多一个 V4.1 节点。对照 96e218c8f 和 e8251df3b，28 个节点的顺序、Target 执行参数、模型标记和跳过条件一致。MiniMax 两项和 Step5 的节点 ID 变化。13 个文件通过 Ruff 和 diff 检查。第一阶段按 Target 参数化范围已完成。下方的 050c30312 全量 A3 Target 结果只代表合并前。
+
+**结论**　这次没有复现 packed 跨 chunk 乱序或第二轮推理偏差。建议另行恢复已验证的 5 个 packed 节点。不能据此排除所有低概率时序问题，也不能顺带解开 DeepSeek Draft 的 #20205 限制。
+
+**环境与隔离方式**　Ascend A3，软件和配套版本同下方硬件表。核对 git archive 中 2,709 个 Python 文件与隔离基线，复用容器扩展、算子和 vLLM 源码目录。IPC TP2，HCCL TP1 加训练卡。以下是本次专项结果，不包含未重跑的模型。
+
+| 验证项 | main d85892a64 | v0.35.0 4cc0dd4cb | 本地日志前缀 |
+| --- | --- | --- | --- |
+| 原分支 Weight Transfer UT | 194 通过 | 194 通过 | mgut / mgtut |
+| 原分支 V4.1 IPC unpacked，Engram CPU offload | 2 通过 | 2 通过 | mgds / mgtds |
+| 原分支 unpacked layerwise，Qwen3.5 HCCL、IPC 和 Qwen3.8 IPC | 3 通过 | 3 通过 | mguh、mgui / mgtuh、mgtui |
+| 解除标记，Qwen3.5 HCCL packed layerwise | 5 次独立运行通过 | 1 次通过 | mgh1–5 / mgth |
+| 解除标记，Qwen3.5 和 V4 Vision IPC packed | 2 通过 | 2 通过 | mgi、mgv / mgti、mgtv |
+| 解除标记，Qwen3 EAGLE3、DFlash HCCL packed | 2 通过 | 2 通过 | mgd / mgtd |
+| 临时追加 Qwen3.5 packed direct，HCCL、IPC | 2 通过 | 2 通过 | mghd、mgid / mgthd、mgtid |
+| 加强实验，HCCL packed layerwise A/B/A | 无探针和带探针各 1 次通过 | 带探针 1 次通过 | mgaba、mgtrace / mgttrace |
+
+**跨 chunk 证据**　原始 HCCL layerwise 每次用 A/A，第二轮即使保留 A 也可能通过。隔离实验复用 [hccl.py:66–115](https://github.com/Liccol/vllm-ascend/blob/e8251df3b/tests/e2e/common/rlhf/weight_transfer/hccl.py#L66-L115) 的 direct 参考生成逻辑，仍以 layerwise 加载。先确认冷加载 A 与 B 可区分，再按 20260915 → 20260916 → 20260915 更新，每轮比较推理签名。诊断副本只追加回调统计，未增加设备同步。每轮 2 个接收槽、8 次加载回调，共 3,136 个张量，各块分别为 42、549、529、530、549、532、404、1。每次运行内只有一个加载流，三轮各块首尾参数名与数目相同。这是回调与推理层证据，未逐元素比较全部 NPU 内存。
+
+- [vLLM main](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/distributed/weight_transfer/packed_tensor.py#L355-L400) 与 [tag](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/vllm/distributed/weight_transfer/packed_tensor.py#L355-L400) 均在复用槽前等待上次完成，解包流等待接收事件，依次执行加载回调。[Ascend 侧](https://github.com/Liccol/vllm-ascend/blob/e8251df3b/vllm_ascend/distributed/weight_transfer/packed_tensor.py#L238-L284) 还对解包结果 clone、记录使用流和完成事件。未单独移除任一保护来归因。
+- Qwen3.5 layerwise 两轮的 AscendRotaryEmbedding 告警，packed 与 unpacked 均为 HCCL 2 条、IPC 4 条。[layerwise.py:273–285](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/model_executor/model_loader/reload/layerwise.py#L273-L285) 在期望加载量大于零、实际加载量为零时恢复已有 kernel tensors。告警不具备 packed 特异性，仍需单独确认该层应加载的内容。Qwen3.8 unpacked 的 Qwen4ExpNGramEmbedding、AscendMRotaryEmbedding 和 FusedMMInputNorm 各有 4 条告警。
+- 在隔离目录保留模型 skip，仅移除 Target 的 PACKED_LANE_SKIP_REASON 和 Qwen Draft HCCL 的 packed 标记。Qwen packed 参数临时追加 direct。原 PR 保留跳过标记。以下用清洁目录执行 UT、收集、V4.1 和 unpacked 对照，另用隔离目录执行 packed。每条命令单独分配两张卡。日志与实验差异归档在本地 `190-packed-e8251df3b.tar.gz`。
+
+```bash
+export PYTHONPATH="$PWD:$PYTHONPATH" VLLM_USE_MODELSCOPE=True PYTHONDONTWRITEBYTECODE=1 VLLM_RL_TEST_DEVICE_INDEX=0
+p=tests/e2e/pull_request/two_card/rlhf/weight_transfer
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -m pytest -q -rs tests/ut/distributed/weight_transfer
+python -m pytest -q --collect-only "$p"
+python -m pytest -vs -rs "$p/ipc/target/test_deepseek_ipc.py"
+for b in hccl ipc; do
+  python -m pytest -vs -rs "$p/$b/target/test_qwen_$b.py" -k 'unpacked and layerwise'
+done
+# Isolated packed runs. Set p and PYTHONPATH in the selected tree.
+for b in hccl ipc; do
+  for mode in layerwise direct; do
+    python -m pytest -vs -rs "$p/$b/target/test_qwen_$b.py" -k "packed and not unpacked and $mode"
+  done
+done
+python -m pytest -vs -rs "$p/ipc/target/test_deepseek_vision_ipc.py" -k 'packed and not unpacked'
+python -m pytest -vs -rs "$p/hccl/draft/test_qwen_hccl.py" -k 'packed and not unpacked'
+```
+
+### 后续阶段与验收条件
+
+以下位置基于 [e8251df3b](https://github.com/Liccol/vllm-ascend/tree/e8251df3b/tests/e2e/common/rlhf/weight_transfer)。各项单独提交。先处理验证可信度，再减少重复实现。旧版第 4.1 节作为原始建议保留。
+
+| 阶段 | 文件与改法 | 验收条件 |
+| --- | --- | --- |
+| 第一阶段收尾 | Target 的模型、backend、packed、reload 参数及 GLM 构造、ParamMeta 已统一。单独评估恢复 packed，保留 DeepSeek Draft 的 #20205 独立限制。 | 合并 main 后 28 项，16 Target、12 Draft。恢复时按实际支持组合逐项检查标记，不扩成全模型笛卡尔积。Step5 留在 A5。 |
+| 第二阶段，验证权重是否真的变化 | `reference_check.py:309–330`、`hccl.py:66–115`、`npu_ipc.py:164–215`。统一按每轮期望签名验证 dummy、轮数和结果。给代表用例使用 A/B/A。IPC 两个 trainer 使用同一 seed 序列，避免只改 rank 0。 | A 与 B 冷加载可区分，第二轮错误回放 A 必须失败，恢复结果等于 A。保留其他低成本的重复加载用例，记录额外冷启动成本。 |
+| 第三阶段，生成权重和落盘 | `weight_source.py:356–445、959–1019、1063–1110`。先统一 _make_tensor(meta) 和按 metadata 顺序遍历，再单独提取目录、资源复制和字节计算。 | 对照完整 name、dtype、shape、顺序和同 seed 内容摘要。保留 Qwen3.8 固定 buffer、V4.1 分片头和 Engram 规则、Step5 CPU 生成及独立进程。核对 checkpoint 索引。 |
+| 第四阶段，IPC 生命周期 | `npu_ipc.py:90–98、179–189、228–235`。先合并 barrier、send_weights、empty_cache、barrier，再评估进程组与清理逻辑。 | 两端 barrier 次序相同。保持 Target 的 sleep、分阶段 wake 和 Draft 的 role 切换独立。验证异常、超时及下一次建组。 |
+| 第五阶段，Draft | `ipc/draft`、`hccl/draft` 抽取模型 ID 和标记。检查 `draft.py:118–133、223–272` 与 `reference_check.py:417–491` 的重复快照。 | 保留所有 rank 的权重摘要、地址、DFlash 派生张量、图回放和目标模型隔离断言。IPC Draft 当前固定 unpacked，不能仅增加参数就宣称支持 packed。 |
+
+### 合并前记录
+
 第一阶段完成 Target 用例参数化。[本轮差异](https://github.com/Liccol/vllm-ascend/compare/e937b2ff7...050c30312) 基于此前已合并两个 Qwen 包装函数的 `e937b2ff7`。后文流程图和第 1–5 节保留原审查基准。Draft、权重生成和快照逻辑未在本轮调整。
 
 | 提交 | 修改位置与决策 |
@@ -18,7 +76,7 @@
 
 **自检**　对比前后 pytest 收集结果和拦截的 runner 入参，均为 27 个节点。15 个 Target 的执行参数、顺序、模型标记和跳过规则一致，12 个 Draft 未改。MiniMax 两项及 Step5 的节点 ID 变化，外部按旧 ID 点跑需更新。双后端 × 两种打包 × 两种 reload 的 8 组参数展开检查通过，仅验证参数生成。11 个文件通过 Ruff 检查、格式检查和 git diff --check。
 
-### 第一阶段硬件验证
+### 合并前第一阶段硬件验证
 
 在 Ascend A3 上验证 `050c3031291cc2c159a31c869cded1fdbed81c55`。CANN 9.3.0.P253、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216、Transformers 5.19.0。两套环境均按提交核对 Python 源码，复用容器已有二进制扩展及算子。main 的版本字符串仍来自镜像 ebf0f0c00，tag 使用本地生成的版本信息，未从源码重编译。
 
@@ -258,3 +316,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-18 | 采用 Draw.io 重绘。图 01、02 串联 12 个测试步骤，横向标明模型差异。图 03 对应整改文件与优先项。 | `9a907d1c8` |
 | 2026-12-18 | 合并 Qwen Target reload 参数展开，补充前后收集对比。 | `e937b2ff7` |
 | 2026-12-20 | 完成 Target 参数化、独立后端分派，补充节点对照及两套 A3 实测结果。 | 050c30312 |
+| 2026-12-20 | 合并 main #22162，补充原分支对照、packed 专项实验和后续阶段验收条件。 | e8251df3b |
