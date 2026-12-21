@@ -6,7 +6,31 @@
 
 ## 整改进度
 
-### 第三阶段，统一生成权重和准备 checkpoint
+### 2026-12-21 同步 Kimi-K3 后的基线
+
+先把上游 main `ca3ae26a3` 合入[第一阶段 #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 并推送 `1de9093fb`，再同步到[第三阶段 #27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 的 `9d0bc324c`。[阶段间差异](https://github.com/Liccol/vllm-ascend/compare/1de9093fb...9d0bc324c) 只有 weight_source.py，+132/−216。文中旧版本数据保留作为历史对照。
+
+- 第一阶段在 `case.py::pytest_model_cases` 声明组合，`target.py` 分派到独立后端。Kimi-K3 用 checkpoint_shape_builder 描述布局，GLM-5.3 Flash 用 meta_model_builder 构造模型。Kimi 的 IPC 用例显式传 distinct_updates=True，沿用上游的 A/B 两次不同更新。HCCL direct 自己负责 A/B/A。
+- 第三阶段让实例方法 `_sample_tensor(meta)` 读取权重源配置，移除九参数转发。区分生成设备 `_materialization_device` 和在线传输设备 `_transfer_device`，Step5 写盘不经 NPU。同步更新 DeepSeek 精简布局与工厂方法说明。
+- main 基线与两分支各收集 29 项，其中 11 项有 skip 标记。比较 Target 后端实参、模型和跳过标记以及 Draft ID，未丢组合。相对 main，Kimi、Step5 和 MiniMax 两个节点 ID 改变。两个分支的收集结果完全一致。
+- 两阶段在 main 配套下比较 CPU 生成结果，Qwen3.5、GLM-5.3 Flash、Qwen3.8、Kimi-K3、Step5、DeepSeek V4.1 共 10,350 个张量的元数据与内容摘要一致。Step5、Qwen3 DFlash（含 draft）、DeepSeek V4.1、Qwen3.8 的 checkpoint 对照一致。
+
+#### 本轮验证
+
+190，Ascend A3，CANN 9.3.0.P253，torch 2.13.0+cpu，torch_npu 2.13.0.post1+dev20261216，Transformers 5.19.0。vLLM 使用 main `99330f377dc502ffdfeec5a9912aa884f61cf871` 与 v0.35.0 `4cc0dd4cb95e7cbe783e2532778520cfda95b914` 的 Python 源码，复用镜像中的原生扩展和算子。main 仍显示镜像版本标签 ebf0f0c00，tag 使用本地版本元数据。每项 E2E 用两张卡，IPC TP2，HCCL TP1 加独立 trainer。以下每一行均按两个版本分别执行，命令见两个 PR 的验证段落。
+
+| 检查 | 第一阶段 | 第三阶段 |
+| --- | --- | --- |
+| Weight Transfer UT | main 202 通过，tag 198 通过、4 跳过 | 同左。tag 缺 vLLM #69034 的 trainer pause |
+| unpacked | Kimi-K3 IPC layerwise A/B、Qwen3.5 HCCL direct A/B/A 通过 | 同左，另验证 DeepSeek V4.1 IPC direct、GLM-5.3 Flash 和 Qwen3.8 IPC layerwise、Qwen3 DFlash HCCL Draft |
+| packed 既有用例 | Qwen3.5 IPC 和 HCCL layerwise，在隔离副本中只移除全局 packed 跳过标记 | 同左 |
+| packed 独立实验 | Qwen3.5 IPC layerwise A/B、HCCL direct A/B/A，直接调用提交版本的 runner | 同左 |
+
+24 次 pytest E2E 运行全部通过，其中原分支 16 次，单独解除 packed 标记的副本 8 次。另有 8 次直接调用 runner 的 packed 验证全部通过，A/B 分别使用 20260915 和 20260916，逐轮推理匹配各自冷启动参考。A/A 只证明重复加载行为。
+
+分支保留 packed 跳过策略。有限次数的成功不能排除跨 chunk 偶发乱序。A3 未跑 Step5 A5 整模型，本轮也未覆盖全部模型组合。Kimi 两阶段日志均见进程退出时的 shared_memory 清理提示，未据此认定存在持续泄漏。Windows 全仓 format.sh ci 未通过，clang-format 异常退出、缺 /bin/bash 与 shellcheck，部分 Python 钩子启动失败。Ruff、typos、diff 检查通过，独立执行 logger、长函数和符号形状检查通过。日志仅在本地归档为 `190-kimi-9d0bc324c.tar.gz`。
+
+### 第三阶段历史记录，统一生成权重和准备 checkpoint
 
 按当前优先级先做第三阶段，第二阶段的权重序列和断言仍保持原状。[草稿 PR #27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 从第一阶段 #26932 的 `e8251df3b` 分支点开发。[独立差异](https://github.com/Liccol/vllm-ascend/compare/e8251df3b...ce45119c8) 只有 weight_source.py 一处文件，+87/−122。上游 main 比较暂含第一阶段改动。
 
@@ -344,3 +368,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-20 | 合并 main #22162，补充原分支对照、packed 专项实验和后续阶段验收条件。 | e8251df3b |
 | 2026-12-20 | 优先完成第三阶段，补充双版本实测及生成、落盘一致性验证。 | 46e594d02 |
 | 2026-12-20 | 统一单张量生成和在线迭代入口，补充 Step5 设备读回以及双配套结果。 | ce45119c8 |
+| 2026-12-21 | 同步 Kimi-K3，记录两个分支的新配套验证、独立 packed 多轮推理及覆盖边界。 | 1de9093fb、9d0bc324c |
