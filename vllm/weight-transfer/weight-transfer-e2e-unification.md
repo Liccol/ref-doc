@@ -6,6 +6,8 @@
 
 ## 整改进度
 
+上游调研见 [第 6 节](#6-vllm-权重更新测试设计调研)，对照 vLLM main、配套提交和 v0.35.0。
+
 ### 2026-12-21 第一阶段补测
 
 [PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 `1de9093fb` 在下述 190 A3 双版本环境继续补测，未修改分支代码。以下结果包含同一提交先前的 Kimi 和 Qwen 记录，每个 vLLM 版本按节点去重。
@@ -371,6 +373,51 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 **最终建议**：先做第 1、3 项，两项分别落在权重生成和 IPC 发送，边界清楚且无需扩展 Case。第 2、4、5 项按独立提交推进。第 6 项及 Draft 布局复用在确认维护收益后再决定。保留有各自校验价值的模型与测试，不以删用例数衡量统一效果。
 
 
+## 6. vLLM 权重更新测试设计调研
+
+**第一阶段建议保持现有实现。** 上游把“数据有没有传对”“模型有没有用上新权重”“重复更新后服务状态是否正常”分给不同测试。对 #26932 最有帮助的是选对验证层次，明确每个用例能发现的错误。现有公共参数入口、按需生成权重和独立冷加载对照都值得保留。
+
+本节只做源码与 CI 配置对照，没有运行上游 GPU 测试，也没有测量 CI 耗时。Ascend 以 [#26932 的 1de9093fb](https://github.com/Liccol/vllm-ascend/commit/1de9093fb895e9259a9c63e48de01d2e8cf521c8) 为准，不计入第三阶段。上游检查了 [调研时 main](https://github.com/vllm-project/vllm/tree/a1fb5e0685e9d88fc56af81305e62a17bc3ea7e7)，[PR 配套 99330f377](https://github.com/vllm-project/vllm/tree/99330f377dc502ffdfeec5a9912aa884f61cf871) 和 [v0.35.0](https://github.com/vllm-project/vllm/tree/4cc0dd4cb95e7cbe783e2532778520cfda95b914)。下列上游链接默认固定到配套提交。与该提交相比，调研时 main 的普通传输、RL 状态、重载、Draft 及 inproc 测试逻辑一致，M2N 测试有一处初始化调用适配。
+
+### 6.1 上游把哪些问题分开测
+
+| 要回答的问题 | 上游入口与具体做法 | 可以发现什么，不能证明什么 |
+| --- | --- | --- |
+| 调用顺序、元数据是否正确 | [RecordingClient](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L2297-L2326) 记录调用，[脚本化权重源](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L3189-L3268) 故意让声明和实际迭代的顺序、dtype、数量不符。另测[上轮失败后重发元数据](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L3056-L3116)。 | 不用起模型就能暴露协议错误。mock 无法覆盖真实设备上的异步读写顺序。 |
+| 张量是否送到正确进程 | [IPC](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L2167-L2207) 在同一 GPU 调度 Ray 进程，区分 ray/http 两种传递方式。[多源 NCCL](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L1152-L1205) 用两个发送方和两个接收方，每个发送方 10 个 8×8 张量，packed/unpacked 各跑两轮。 | 各接收方比较每个名称对应的数值和与加载次数，能发现漏收、重复加载。数值和不能保证元素顺序，也不能证明推理读到了更新。 |
+| packed 分块协议能否正确结束 | [IPC 中途结束](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L2271-L2295) 首块带句柄，后续块复用。先检查拼出的实际值，再截断传输，要求 finish 明确报错。 | 能查句柄和结束条件。此处有模拟对象，不能据此推断 NPU 跨流复用缓冲区安全。 |
+| HTTP 服务能否跑通 | [Buildkite](https://github.com/vllm-project/vllm/blob/a1fb5e0685e9d88fc56af81305e62a17bc3ea7e7/.buildkite/test_areas/distributed.yaml#L346-L358) 直接运行两个示例。[IPC](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/examples/rl/rlhf_http_ipc.py#L151-L181) 选 unpacked，[NCCL](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/examples/rl/rlhf_http_nccl.py#L162-L195) 选 packed。dummy 启动，真实模型作为训练端权重源，传输后打印生成结果。 | 这两个脚本没有断言更新后的文本等于可信参考。不能因为 CI 跑了示例，就计为全部组合或数值正确性覆盖。 |
+| 实际权重能否还原 | [weight_checker](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/entrypoints/e2e/rl/state_transitions/test_weight_checker.py#L96-L147) 先取基线摘要，清零，再通过 CUDA IPC 传回原模型并校验。随后给 norm.weight 加 1，要求再次发送时明确报出对应参数。另有 TP2/DP2 的 worker 覆盖检查。 | 能定位错误参数。后一次故意失败验证的是比较器，不能算成功应用 B 后的推理验证。 |
+| 推理是否使用新权重 | [torchrun inproc](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_torchrun_inproc_weight_transfer.py#L24-L87) 在 TP2 下保存冷启动输出，扰动全部参数，执行 sleep 2、唤醒权重、发送、唤醒 KV、重置缓存。要求 token IDs 与累计 logprob 组成的结果发生变化，恢复原参数后精确回到基线。 | 验证恢复路径，但中间只要求不同，错误的 B 也可以满足这一条件。Ascend 的独立 B 冷加载对照更严格。 |
+| 重载后是否仍用原地址 | [test_reload_weights](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/model_executor/model_loader/test_reload.py#L1344-L1435) 用同一模型先后加载乘法、加法 checkpoint，要求 “3 4 = 12” 和 “3 4 = 7” 的困惑度排序翻转，同时检查各 rank 地址。[DFlash](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/v1/e2e/spec_decode/draft_model/test_draft_weight_reload.py#L40-L67) 先预热图，再按 direct/layerwise 检查 Draft 地址。 | 这是模型重载测试，不能记作 IPC/NCCL 传输。地址稳定也不能单独说明数值正确。 |
+| 出错后能否恢复并复用图 | [M2N](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer_m2n.py#L2129-L2218) 区分初始化失败与首次同步失败，核对 incomplete 状态，销毁重建后检查连续更新和图标识。 | 同一生命周期中检查故障、恢复和后续推理。依赖 CUDA/NCCL M2N，不能直接移植至 HCCL。 |
+
+### 6.2 最有参考价值的三种权重构造
+
+**已有真实模型时，优先用 ModuleSource。** [上游实现](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/vllm/distributed/weight_transfer/base.py#L288-L337) 从 named_parameters() 收集有序 ParamMeta，读取实际参数或聚合 DTensor。适合训练进程已有模型的情况。它不枚举普通 buffer，也不负责按 checkpoint 规则重命名。为了复用它而额外构造一份完整模型，会改变目前的内存使用方式。
+
+**只需要验证传输时，用容易识别的小张量。** 多源 NCCL 用来源和序号确定常量值，M2N 的 [MixedLayoutSource](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer_m2n.py#L1306-L1336) 直接声明行分片和列分片，接收端[检查分片内容](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer_m2n.py#L1518-L1574)。上游自己也保留自定义源。Ascend 的 [FixedRandomWeightSource](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L247-L389) 需要按需生成、重命名和保留特定 buffer，继续遵循 WeightSource 即可。GLM 的 [meta 模型构造](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/case.py#L356-L381) 和 Kimi 的 [checkpoint 形状构造](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/case.py#L395-L419) 分别解决不同输入问题。
+
+**只想知道“新权重有没有生效”时，可以构造输出可预测的小模型。** [M2N 的 OPT 例子](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer_m2n.py#L2101-L2112) 把参数清零，将最终归一化层 bias 和指定 token 的 embedding 行置 1。每轮预期直接写成三个相同的 token，依次为 10、11、12，同时检查图没有更换。好处是不用给每个版本再启动一个参考服务。限制也很具体：依赖 OPT 的结构，漏载大量零参数仍可能通过。不能拿它替代真实 MoE、视觉、路由或 GLM 特殊层的验证。是否减少本仓 CI 耗时还需实测。
+
+### 6.3 对第一阶段的判断
+
+| 决策 | 依据与执行边界 |
+| --- | --- |
+| 保留显式组合，IPC/HCCL 分开调度 | [上游多源用例](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/distributed/test_weight_transfer.py#L1152-L1162) 只展开 packed 维度，[Draft 用例](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/v1/e2e/spec_decode/draft_model/test_draft_weight_reload.py#L40-L52) 只展开 reload_mode。我们在 [Qwen IPC 入口](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L17-L28) 用多次 pytest_model_cases 声明有效子集是合理的。不要把所有模型统一乘上所有维度，也无需再引入模型包装函数。 |
+| 保留 cached_property 和 ParamMeta | [配套 main](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/vllm/distributed/weight_transfer/base.py#L218-L236) 与 [tag](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/vllm/distributed/weight_transfer/base.py#L236-L254) 都强制检查 cached_property。上游已验证通用协议，本地重点保留模型布局和设备特性。 |
+| 保留独立冷加载参考 | [本仓参考缓存](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L134-L188) 已按 case、seed、并行度、设备及环境区分。实际比对[文本和逐 token logprob](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L213-L258)。跨用例共享活跃服务会连带共享 KV、通信组和更新状态，现有证据不足以支持这种变化。 |
+| 明确 A/A、A/B 和 A/B/A 的不同作用 | [上游小型 RDT 示例](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/examples/rl/rlhf_sharded_rdt_small_ep.py#L246-L272) 要求第一次改变、第二次重复相同结果。若第二次发送被忽略，A/A 仍能通过。[Kimi IPC](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L146-L155) 和 [HCCL direct](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/hccl.py#L66-L115) 已有不同权重路径。报告中保留三类结论，暂不把所有模型升级为三轮。 |
+| 保留 GLM 默认参数，准确描述缓存覆盖 | [上游缓存测试](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/entrypoints/e2e/rl/state_transitions/test_pause_resume.py#L147-L173) 使用长提示、重复请求和 cached_tokens 检查冷、热、保留、清理。GLM 双版本 A/B 证明开启缓存时更新后的推理正确，没有测到实际命中次数。上游部分 reload 测试关缓存是其控制变量，不能作为本仓统一关闭缓存的理由。 |
+
+### 6.4 可借鉴的专项诊断与版本限制
+
+1. **优先用已有入口复现故障。** 若出现“第二轮仍返回 A”，先用现有 distinct_updates 或 HCCL direct 验证两份冷加载参考不同，再逐轮对照。若出现“仅 packed 失败”，先排查每个 rank 的名称、数值和加载次数，再对比跨 chunk 边界的数据。已有 [HCCL 双轮接收](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/ut/distributed/weight_transfer/test_hccl_engine.py#L395-L431) 和 [IPC 缓冲复用](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/ut/distributed/weight_transfer/test_npu_ipc_engine.py#L281-L346) 覆盖部分逻辑，无需再复制上游通用 UT。当前没有解除 packed 跳过的新增证据。
+2. **按参数摘要可作排障工具。** 两个版本都有 [main 测试](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/entrypoints/e2e/rl/state_transitions/test_weight_checker.py#L104-L133) 和 [tag 测试](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/tests/entrypoints/rl/state_transitions/test_weight_checker.py#L104-L133)，路径调整过。若要试用，先在隔离的小模型比较相同布局、相同 rank 的冷加载和在线 worker。避免在线上或共享服务执行 reset。上游 [main](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/vllm/model_executor/model_loader/weight_checksum.py#L37-L74) 涉及同步和主机拷贝，[tag](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/vllm/model_executor/model_loader/weight_checksum.py#L32-L43) 逐参数复制到 CPU。两者都从模型参数出发，不能覆盖全部运行时 buffer。尚未验证 NPU 布局、端点兼容性或开销，不建议全量加入 E2E。
+3. **保留后端时序。** [tag HTTP IPC](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/examples/rl/rlhf_http_ipc.py#L172-L189) 显式 pause/resume，[配套 main](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/examples/rl/rlhf_http_ipc.py#L156-L177) 由 trainer 管理。不能仅凭 main 示例删掉本仓 [IPC 的分阶段唤醒和双端同步](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L194-L224)。inproc 脚本和上述 M2N 整模型图复用测试在本次 tag 中不存在，只参考其验证思路。
+
+**收口建议**　#26932 无需因此增加测试节点、替换权重源或改默认组合。当前需补的是 Ascend 950 上的 Step5 E2E。上游 GPU 测试、A3 的张量读回和基线失败对照都不能代替 A5 实机结果。
+
 ## 修订记录
 
 | 日期 | 内容 | 代码基准 |
@@ -384,3 +431,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-20 | 统一单张量生成和在线迭代入口，补充 Step5 设备读回以及双配套结果。 | ce45119c8 |
 | 2026-12-21 | 同步 Kimi-K3，记录两个分支的新配套验证、独立 packed 多轮推理及覆盖边界。 | 1de9093fb、9d0bc324c |
 | 2026-12-21 | 第一阶段双配套补测，记录 GLM A/B 和 Step5 基线对照。 | 1de9093fb |
+| 2026-12-21 | 补充第 6 节，调研上游传输、重载、推理断言与版本差异，给出第一阶段建议。 | 1de9093fb |
