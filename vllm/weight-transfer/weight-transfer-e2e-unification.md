@@ -6,6 +6,20 @@
 
 ## 整改进度
 
+### 2026-12-21 第一阶段补测
+
+[PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 `1de9093fb` 在下述 190 A3 双版本环境继续补测，未修改分支代码。以下结果包含同一提交先前的 Kimi 和 Qwen 记录，每个 vLLM 版本按节点去重。
+
+| 覆盖范围 | main 99330f377 | v0.35.0 |
+| --- | --- | --- |
+| 原分支 Target，IPC TP2 与 HCCL TP1 加独立训练卡 | 13 通过，Step5 失败 | 13 通过，Step5 失败 |
+| 原分支 Draft，EAGLE3、DFlash 的 IPC 和 HCCL | 4 通过 | 4 通过 |
+| 仅解除全局 packed 标记的副本，Qwen3.5 IPC/HCCL、DeepSeek V4 Vision IPC | 3 通过 | 3 通过 |
+
+- 29 个节点中 18 个默认执行，11 个默认跳过。另测了上表 3 个 packed Target，余下 8 个跳过的 Draft 本轮未跑。复现命令见 PR 描述。
+- GLM-5.1 与 GLM-5.3 Flash 均通过。GLM-5.3 Flash 去掉两个覆盖参数后，参考服务和在线服务均启用前缀缓存，批处理 token 上限为 1024。额外直接调用 IPC runner 传入 distinct_updates=True，A/B 冷加载输出可区分，两轮在线推理分别匹配，不计入 pytest 节点数。
+- Step5 在 PR 和上游 ca3ae26a3 的两个版本都在参考服务启动时失败，fused_indexer_qkz_norm_rope 报 No valid triton configs，尚未开始传输。101 个张量两轮 NPU 读回摘要一致且匹配 CPU。仓库指定 Ascend 950，A5 E2E 仍待验证。日志仅在本地归档为 190-26932-1de9093fb.tar.gz。
+
 ### 2026-12-21 同步 Kimi-K3 后的基线
 
 先把上游 main `ca3ae26a3` 合入[第一阶段 #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 并推送 `1de9093fb`，再同步到[第三阶段 #27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 的 `9d0bc324c`。[阶段间差异](https://github.com/Liccol/vllm-ascend/compare/1de9093fb...9d0bc324c) 只有 weight_source.py，+132/−216。文中旧版本数据保留作为历史对照。
@@ -369,3 +383,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-20 | 优先完成第三阶段，补充双版本实测及生成、落盘一致性验证。 | 46e594d02 |
 | 2026-12-20 | 统一单张量生成和在线迭代入口，补充 Step5 设备读回以及双配套结果。 | ce45119c8 |
 | 2026-12-21 | 同步 Kimi-K3，记录两个分支的新配套验证、独立 packed 多轮推理及覆盖边界。 | 1de9093fb、9d0bc324c |
+| 2026-12-21 | 第一阶段双配套补测，记录 GLM A/B 和 Step5 基线对照。 | 1de9093fb |
