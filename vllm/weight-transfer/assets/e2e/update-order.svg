@@ -1,71 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="723" viewBox="0 0 1040 723" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-<title>谁负责恢复推理？三种更新时序对照</title>
-<rect x="0" y="0" width="1040" height="723" rx="0" fill="#f9fbfe"/>
-<rect x="30" y="24" width="7" height="35" rx="3" fill="#087567"/>
-<text x="56" y="51" font-size="29" text-anchor="start" font-weight="700" fill="#203953">谁负责恢复推理？三种更新时序对照</text>
-<text x="1008" y="49" font-size="16" text-anchor="end" font-weight="700" fill="#087567">WEIGHT TRANSFER   /   02</text>
-<rect x="30" y="84" width="310" height="80" rx="12" fill="#e7f1ff"/>
-<text x="185" y="116" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">Target · IPC</text>
-<text x="185" y="145" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">两卡共享设备，TP2</text>
-<rect x="30" y="185" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="185" y="215" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">暂停调度</text>
-<path d="M185 231V246m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="250" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="185" y="280" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">sleep(2) 释放权重和 KV</text>
-<path d="M185 296V311m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="315" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="185" y="345" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">仅唤醒 weights</text>
-<path d="M185 361V376m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="380" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="185" y="410" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">两端同步发送并释放缓存</text>
-<path d="M185 426V441m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="445" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="185" y="475" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">唤醒 KV，自动恢复调度</text>
-<path d="M185 491V506m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="510" width="310" height="46" rx="8" fill="#e7f1ff"/>
-<text x="185" y="540" font-size="19" text-anchor="middle" font-weight="700" fill="#175aae">推理并对照冷启动结果</text>
-<rect x="30" y="577" width="310" height="89" rx="12" fill="#e7f1ff"/>
-<text x="185" y="610" font-size="20" text-anchor="middle" font-weight="700" fill="#175aae">两种模式均为 A → A</text>
-<text x="185" y="643" font-size="19" text-anchor="middle" font-weight="700" fill="#175aae">覆盖重复重载</text>
-<rect x="365" y="84" width="310" height="80" rx="12" fill="#ddf6ef"/>
-<text x="520" y="116" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">Target · HCCL</text>
-<text x="520" y="145" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">训练与推理各占一卡</text>
-<rect x="365" y="185" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="520" y="215" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">设置本轮权重 seed</text>
-<path d="M520 231V246m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="365" y="250" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="520" y="280" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">暂停调度</text>
-<path d="M520 296V311m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="365" y="315" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="520" y="345" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">发送权重</text>
-<path d="M520 361V376m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="365" y="380" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="520" y="410" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">显式 resume</text>
-<path d="M520 426V441m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="365" y="445" width="310" height="46" rx="8" fill="#ddf6ef"/>
-<text x="520" y="475" font-size="19" text-anchor="middle" font-weight="700" fill="#087567">推理并对照冷启动结果</text>
-<rect x="365" y="577" width="310" height="89" rx="12" fill="#ddf6ef"/>
-<text x="520" y="610" font-size="20" text-anchor="middle" font-weight="700" fill="#087567">layerwise   A → A</text>
-<text x="520" y="643" font-size="19" text-anchor="middle" font-weight="700" fill="#087567">direct   A → B → A</text>
-<rect x="700" y="84" width="310" height="80" rx="12" fill="#fff0da"/>
-<text x="855" y="116" font-size="22" text-anchor="middle" font-weight="700" fill="#884318">Draft · IPC / HCCL</text>
-<text x="855" y="145" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">保留 Target，只更新 Draft</text>
-<rect x="700" y="185" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="855" y="215" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">暂停调度</text>
-<path d="M855 231V246m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="700" y="250" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="855" y="280" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">绑定 Draft 角色与权重源</text>
-<path d="M855 296V311m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="700" y="315" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="855" y="345" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">发送权重，保留两模型</text>
-<path d="M855 361V376m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="700" y="380" width="310" height="46" rx="8" fill="#eaf0f6"/>
-<text x="855" y="410" font-size="19" text-anchor="middle" font-weight="400" fill="#203953">显式 resume</text>
-<path d="M855 426V441m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="700" y="445" width="310" height="46" rx="8" fill="#fff0da"/>
-<text x="855" y="475" font-size="19" text-anchor="middle" font-weight="700" fill="#884318">校验提议、摘要、地址和图</text>
-<rect x="700" y="577" width="310" height="89" rx="12" fill="#fff0da"/>
-<text x="855" y="610" font-size="20" text-anchor="middle" font-weight="700" fill="#884318">D0 → D1 → D0</text>
-<text x="855" y="643" font-size="19" text-anchor="middle" font-weight="700" fill="#884318">T0 始终保持不变</text>
-<text x="520" y="700" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">图中为成功路径。A、B 是不同 Target 权重，D0、D1 是不同 Draft 权重。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="798" font-family="Microsoft YaHei,sans-serif"><rect width="100%" height="100%" fill="white"/>
+<rect x="16" y="12" width="1048" height="86" rx="9" fill="#112F4C" stroke="#112F4C"/>
+<text x="32" y="43" font-size="25" font-weight="bold" fill="#FFFFFF">02   从参考结果到在线校验</text>
+<text x="32" y="79" font-size="17" font-weight="normal" fill="#D5EBFF">Qwen3.8 IPC   /   左侧为 Target 更新顺序，右侧为其他模型、后端或角色的差异。</text>
+<rect x="16" y="119" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="149" font-size="19" font-weight="bold" fill="#123F70">06   取得冷加载参考   ·   reference_check.py</text>
+<text x="32" y="177" font-size="17" font-weight="normal" fill="#244E79">reference_signature()</text>
+<text x="32" y="205" font-size="17" font-weight="normal" fill="#244E79">fixed_startup_checkpoint()</text>
+<rect x="560" y="119" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="149" font-size="19" font-weight="bold" fill="#076050">Kimi 用不同权重验证第二轮更新</text>
+<text x="576" y="177" font-size="17" font-weight="normal" fill="#254B46">reference_signature() 分别取 A 和 B 的参考</text>
+<text x="576" y="205" font-size="17" font-weight="normal" fill="#254B46">Qwen3.8 重复加载 A，复用同一参考</text>
+<path d="M508 172L560 172" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,172 551,167 551,177" fill="#51877F"/>
+<rect x="16" y="258" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="288" font-size="19" font-weight="bold" fill="#123F70">07   启动在线服务并记录初始输出</text>
+<text x="32" y="316" font-size="17" font-weight="normal" fill="#244E79">weight_transfer_servers()</text>
+<text x="32" y="344" font-size="17" font-weight="normal" fill="#244E79">generation_signature()</text>
+<rect x="560" y="258" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="288" font-size="19" font-weight="bold" fill="#076050">Draft 保留主模型，启动时加载 T0 和 D0</text>
+<text x="576" y="316" font-size="17" font-weight="normal" fill="#254B46">run_draft_weight_transfer()</text>
+<text x="576" y="344" font-size="17" font-weight="normal" fill="#254B46">collect_draft_observation() 记录初始状态</text>
+<path d="M508 311L560 311" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,311 551,306 551,316" fill="#51877F"/>
+<path d="M262 225L262 258" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,258 257,249 267,249" fill="#3477B3"/>
+<rect x="16" y="397" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="427" font-size="19" font-weight="bold" fill="#123F70">08   建立传输   ·   npu_ipc.py</text>
+<text x="32" y="455" font-size="17" font-weight="normal" fill="#244E79">_ipc_trainer_peer()</text>
+<text x="32" y="483" font-size="17" font-weight="normal" fill="#244E79">dist.init_process_group()</text>
+<rect x="560" y="397" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="427" font-size="19" font-weight="bold" fill="#076050">HCCL 将训练和推理分配到不同设备</text>
+<text x="576" y="455" font-size="17" font-weight="normal" fill="#254B46">run_hccl_weight_transfer_transaction()</text>
+<text x="576" y="483" font-size="17" font-weight="normal" fill="#254B46">create_hccl_trainer()</text>
+<path d="M508 450L560 450" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,450 551,445 551,455" fill="#51877F"/>
+<path d="M262 364L262 397" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,397 257,388 267,388" fill="#3477B3"/>
+<rect x="16" y="536" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="566" font-size="19" font-weight="bold" fill="#123F70">09   暂停、更新、恢复</text>
+<text x="32" y="594" font-size="17" font-weight="normal" fill="#244E79">post_control() / engine.send_weights()</text>
+<text x="32" y="622" font-size="17" font-weight="normal" fill="#244E79">先唤醒权重，发送后再唤醒 KV Cache</text>
+<rect x="560" y="536" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="566" font-size="19" font-weight="bold" fill="#076050">Draft 只替换一个角色，保留另一个模型</text>
+<text x="576" y="594" font-size="17" font-weight="normal" fill="#254B46">_send_draft_ipc_update()</text>
+<text x="576" y="622" font-size="17" font-weight="normal" fill="#254B46">通过 post_control() 暂停和恢复调度</text>
+<path d="M508 589L560 589" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,589 551,584 551,594" fill="#51877F"/>
+<path d="M262 503L262 536" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,536 257,527 267,527" fill="#3477B3"/>
+<rect x="16" y="675" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="705" font-size="19" font-weight="bold" fill="#123F70">10   比对本轮推理结果</text>
+<text x="32" y="733" font-size="17" font-weight="normal" fill="#244E79">generation_signature()</text>
+<text x="32" y="761" font-size="17" font-weight="normal" fill="#244E79">assert_weight_update_matches_reference()</text>
+<rect x="560" y="675" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="705" font-size="19" font-weight="bold" fill="#076050">DFlash 额外检查派生张量和图执行</text>
+<text x="576" y="733" font-size="17" font-weight="normal" fill="#254B46">snapshot_draft_context_projections()</text>
+<text x="576" y="761" font-size="17" font-weight="normal" fill="#254B46">assert_graph_execution_reused()</text>
+<path d="M508 728L560 728" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,728 551,723 551,733" fill="#51877F"/>
+<path d="M262 642L262 675" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,675 257,666 267,666" fill="#3477B3"/>
 </svg>

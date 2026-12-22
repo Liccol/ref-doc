@@ -1,51 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="624" viewBox="0 0 1040 624" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-<title>同一份权重，分别冷加载和在线更新</title>
-<rect x="0" y="0" width="1040" height="624" rx="0" fill="#f9fbfe"/>
-<rect x="30" y="24" width="7" height="35" rx="3" fill="#087567"/>
-<text x="56" y="51" font-size="29" text-anchor="start" font-weight="700" fill="#203953">同一份权重，分别冷加载和在线更新</text>
-<text x="1008" y="49" font-size="16" text-anchor="end" font-weight="700" fill="#087567">WEIGHT TRANSFER   /   01</text>
-<rect x="30" y="82" width="284" height="80" rx="12" fill="#edf2f7"/>
-<text x="172" y="114" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">选择用例</text>
-<text x="172" y="143" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">模型、后端、更新模式</text>
-<rect x="369" y="82" width="302" height="80" rx="12" fill="#edf2f7"/>
-<text x="520" y="114" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">确定权重布局</text>
-<text x="520" y="143" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">有序 ParamMeta 列表</text>
-<rect x="726" y="82" width="284" height="80" rx="12" fill="#edf2f7"/>
-<text x="868" y="114" font-size="22" text-anchor="middle" font-weight="700" fill="#203953">按需生成权重</text>
-<text x="868" y="143" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">名称、seed、固定值</text>
-<path d="M314 122H364m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M671 122H721m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M868 162V184H170V199" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M170 199V211m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="216" width="284" height="80" rx="12" fill="#e7f1ff"/>
-<text x="172" y="248" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">① 写入临时权重</text>
-<text x="172" y="277" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">生成参考 checkpoint</text>
-<rect x="369" y="216" width="302" height="80" rx="12" fill="#e7f1ff"/>
-<text x="520" y="248" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">独立服务冷启动</text>
-<text x="520" y="277" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">加载同一 seed 的权重</text>
-<rect x="726" y="216" width="284" height="80" rx="12" fill="#e7f1ff"/>
-<text x="868" y="248" font-size="22" text-anchor="middle" font-weight="700" fill="#175aae">采集参考签名</text>
-<text x="868" y="277" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">保存输出，关闭参考服务</text>
-<path d="M314 256H364m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M671 256H721m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="30" y="358" width="284" height="80" rx="12" fill="#ddf6ef"/>
-<text x="172" y="390" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">② 启动在线服务</text>
-<text x="172" y="419" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">从 dummy 权重开始</text>
-<rect x="369" y="358" width="302" height="80" rx="12" fill="#ddf6ef"/>
-<text x="520" y="390" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">执行 IPC 或 HCCL</text>
-<text x="520" y="419" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">按计划更新并恢复调度</text>
-<rect x="726" y="358" width="284" height="80" rx="12" fill="#ddf6ef"/>
-<text x="868" y="390" font-size="22" text-anchor="middle" font-weight="700" fill="#087567">每轮推理</text>
-<text x="868" y="419" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">记录文本与 logprobs</text>
-<path d="M314 398H364m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M671 398H721m-8 -7l8 7 -8 7" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M868 296V326H170" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M170 326V353m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<text x="520" y="319" font-size="17" text-anchor="middle" font-weight="400" fill="#203953">释放参考服务显存后再启动在线服务</text>
-<path d="M868 438V459H520" stroke="#688098" stroke-width="2.5" fill="none"/>
-<path d="M520 459V480m-7 -8l7 8 7 -8" stroke="#688098" stroke-width="2.5" fill="none"/>
-<rect x="165" y="485" width="710" height="80" rx="12" fill="#fff0da"/>
-<text x="520" y="517" font-size="22" text-anchor="middle" font-weight="700" fill="#884318">按 seed 对照每轮签名</text>
-<text x="520" y="546" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">先确认 dummy 与参考可区分，再验证更新后的推理结果</text>
-<text x="520" y="601" font-size="18" text-anchor="middle" font-weight="400" fill="#203953">适用于 Target。若已命中对应参考缓存，可复用签名。Draft 的起点和判据见图 02。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="798" font-family="Microsoft YaHei,sans-serif"><rect width="100%" height="100%" fill="white"/>
+<rect x="16" y="12" width="1048" height="86" rx="9" fill="#112F4C" stroke="#112F4C"/>
+<text x="32" y="43" font-size="25" font-weight="bold" fill="#FFFFFF">01   从用例到权重</text>
+<text x="32" y="79" font-size="17" font-weight="normal" fill="#D5EBFF">Qwen3.8 IPC   /   蓝色实线为主流程，绿色虚线指向同一步骤的模型适配。</text>
+<rect x="16" y="119" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="149" font-size="19" font-weight="bold" fill="#123F70">01   收集用例   ·   case.py</text>
+<text x="32" y="177" font-size="17" font-weight="normal" fill="#244E79">pytest_qwen38_flash_reload_cases()</text>
+<text x="32" y="205" font-size="17" font-weight="normal" fill="#244E79">pytest_model_cases()</text>
+<rect x="560" y="119" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="149" font-size="19" font-weight="bold" fill="#076050">Qwen3.8 只跑 unpacked + layerwise</text>
+<text x="576" y="177" font-size="17" font-weight="normal" fill="#254B46">Qwen3.5 还覆盖 direct 和 packed 组合</text>
+<text x="576" y="205" font-size="17" font-weight="normal" fill="#254B46">pytest_qwen_reload_cases()</text>
+<path d="M508 172L560 172" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,172 551,167 551,177" fill="#51877F"/>
+<rect x="16" y="258" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="288" font-size="19" font-weight="bold" fill="#123F70">02   选择权重源并读取配置</text>
+<text x="32" y="316" font-size="17" font-weight="normal" fill="#244E79">make_weight_source()</text>
+<text x="32" y="344" font-size="17" font-weight="normal" fill="#244E79">AutoConfig.from_pretrained()</text>
+<rect x="560" y="258" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="288" font-size="19" font-weight="bold" fill="#076050">Qwen3.8 复用 HF 配置加载</text>
+<text x="576" y="316" font-size="17" font-weight="normal" fill="#254B46">_qwen38_weight_source()</text>
+<text x="576" y="344" font-size="17" font-weight="normal" fill="#254B46">_apply_hf_overrides() 应用缩模配置</text>
+<path d="M508 311L560 311" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,311 551,306 551,316" fill="#51877F"/>
+<path d="M262 225L262 258" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,258 257,249 267,249" fill="#3477B3"/>
+<rect x="16" y="397" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="427" font-size="19" font-weight="bold" fill="#123F70">03   推导参数形状   ·   weight_source.py</text>
+<text x="32" y="455" font-size="17" font-weight="normal" fill="#244E79">AutoModelForCausalLM.from_config()</text>
+<text x="32" y="483" font-size="17" font-weight="normal" fill="#244E79">named_parameters() / named_buffers()</text>
+<rect x="560" y="397" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="427" font-size="19" font-weight="bold" fill="#076050">GLM Flash 构造模型，Kimi 直接提供形状</text>
+<text x="576" y="455" font-size="17" font-weight="normal" fill="#254B46">build_glm53_flash_meta_model()</text>
+<text x="576" y="483" font-size="17" font-weight="normal" fill="#254B46">kimi_k3_parameter_shapes()</text>
+<path d="M508 450L560 450" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,450 551,445 551,455" fill="#51877F"/>
+<path d="M262 364L262 397" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,397 257,388 267,388" fill="#3477B3"/>
+<rect x="16" y="536" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="566" font-size="19" font-weight="bold" fill="#123F70">04   对齐 checkpoint 名称和形状</text>
+<text x="32" y="594" font-size="17" font-weight="normal" fill="#244E79">_checkpoint_name() → _apply_name_map()</text>
+<text x="32" y="622" font-size="17" font-weight="normal" fill="#244E79">resize_expert_shape()</text>
+<rect x="560" y="536" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="566" font-size="19" font-weight="bold" fill="#076050">改名前先展开专家，MiniMax 使用专用规则</text>
+<text x="576" y="594" font-size="17" font-weight="normal" fill="#254B46">expand_fused_expert_params()</text>
+<text x="576" y="622" font-size="17" font-weight="normal" fill="#254B46">expand_minimax_m3_params()</text>
+<path d="M508 589L560 589" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,589 551,584 551,594" fill="#51877F"/>
+<path d="M262 503L262 536" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,536 257,527 267,527" fill="#3477B3"/>
+<rect x="16" y="675" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="705" font-size="19" font-weight="bold" fill="#123F70">05   按需生成权重</text>
+<text x="32" y="733" font-size="17" font-weight="normal" fill="#244E79">_make_tensor()</text>
+<text x="32" y="761" font-size="17" font-weight="normal" fill="#244E79">write_checkpoint() / iter_full()</text>
+<rect x="560" y="675" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="705" font-size="19" font-weight="bold" fill="#076050">Qwen3.8 的 PLE 常量按模型配置初始化</text>
+<text x="576" y="733" font-size="17" font-weight="normal" fill="#254B46">Qwen38WeightSource._fixed_buffer_values()</text>
+<text x="576" y="761" font-size="17" font-weight="normal" fill="#254B46">参考侧写盘，在线侧在发送时生成</text>
+<path d="M508 728L560 728" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,728 551,723 551,733" fill="#51877F"/>
+<path d="M262 642L262 675" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,675 257,666 267,666" fill="#3477B3"/>
 </svg>
