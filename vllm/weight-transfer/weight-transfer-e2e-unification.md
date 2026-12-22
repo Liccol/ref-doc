@@ -1,21 +1,22 @@
 # Weight Transfer E2E 重构设计
 
-**设计目标**　新增模型时，贡献者只需描述模型怎样缩小、权重长什么样、需要覆盖哪些更新场景。已有的配置下载、确定性权重生成、参考推理、通信和结果校验由公共代码完成。评审者从用例入口就能看出每轮应该加载哪份权重、怎样识别更新失败。
+**重构目标**　让新增模型只声明权重布局、特殊取值和测试组合。公共代码负责生成权重、准备参考结果和逐轮校验。IPC 与 HCCL 各自管理通信和显存。
 
-**范围与基线**　2026-12-22，按 [#26932 当前提交 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer) 描述现状，关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。该 PR 尚未合入。本文只设计测试代码，不改变生产接口、后端支持范围或 CI 跳过策略。没有同机 CI 前后耗时数据，不承诺提速比例。
+**设计基线**　2026-12-22，[#26932 当前提交 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer)，关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。本次仅重构 E2E，保持生产接口、测试覆盖和跳过策略不变。
 
 [用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [派生参数与派生状态](#派生参数与派生状态) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
 
 ## 用例与覆盖
 
-从一个失败场景理解这些用例的作用。假设 trainer 第二次发送时误用了第一次的权重，HTTP 仍返回成功。若两轮都要求加载 A，推理也能通过。要发现这个错误，必须先证明 A 和 B 的冷加载输出可区分，再验证第二轮输出等于 B。若更新对象是 Draft，还要证明同一服务中的 Target 没有被改写。
+**更新成功的判据是推理用上了本轮权重。** 假设第二轮应加载 B，却重放了 A。即使接口返回成功，只要 A、B 的冷加载结果可区分，在线结果就会暴露错误。Draft 还要证明更新没有改动主模型。下文用 A、B 表示两份权重，T0 表示固定的主模型，D0、D1 表示更新前后的 Draft 权重。
 
 | 测试对象 | 更新前 | 更新动作 | 通过条件 |
 | --- | --- | --- | --- |
 | Target 主模型 | 独立服务从 checkpoint 得到参考结果；在线服务以 dummy 权重启动 | 更新完整主模型，随后在同一在线服务推理 | dummy 与参考可区分。每轮文本、逐 token logprob 及适用的图片请求与对应冷加载结果一致 |
 | Draft 推测模型 | 在线服务同时加载 T0 和 D0，另一个服务冷加载 T0 和 D1 | 只更新 Draft，先 D1 再恢复 D0 | 每个 rank 的目标权重不变，Draft 摘要和提议匹配对应参考，参数地址、派生张量和图复用满足约束 |
 
-### 从哪里读代码
+<details>
+<summary>代码导航 · 测试入口与六组公共模块</summary>
 
 [测试入口](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/pull_request/two_card/rlhf/weight_transfer)按后端、角色、模型组织。以下文件均位于 `tests/e2e/common/rlhf/weight_transfer/`。先从测试函数读到 runner，再跟进它调用的数据和校验函数。
 
@@ -27,10 +28,11 @@
 | [reference_check.py](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L134-L188) | 启动参考服务、缓存签名、生成推理结果、采集 worker 状态 | 管理观测条件和通用断言，不决定后端时序 |
 | [npu_ipc.py](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L123-L240) / [hccl.py](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/hccl.py#L51-L116) | trainer 初始化、权重发送、调度控制、逐轮验证 | 各自持有设备和通信资源，共享轮次描述与结果校验 |
 | [draft.py](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L137-L275) | 构造主辅模型对，控制更新角色，验证隔离、地址和图 | 保持独立事务，复用观测与快照计算 |
+</details>
 
 ### 现有测试矩阵
 
-按该提交在 main 配套和 v0.35.0 的 pytest 收集结果统计。29 个节点中 Target 17 个、Draft 12 个。默认 18 个可执行，11 个带跳过标记。这里统计的是收集和标记，不能当成通过数量。独立直接调用 runner 的验证也不计入节点。
+main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12），其中 11 个默认跳过。其余 18 个为可执行节点，实际通过情况见[实测记录](#整改进度)。
 
 | 入口 | 组合 | 收集 / 默认跳过 |
 | --- | --- | --- |
@@ -43,9 +45,13 @@
 
 ## 主流程
 
-下图沿用早期 draw.io 流程图，展示步骤关系。旧图中的模型范围和行号为历史快照，当前组合以上表为准。右侧分支表示同一步骤的适配点。
+以图中的 Qwen3.8 IPC Target 为例。前五步确定要发送的权重，后五步验证在线更新与冷加载的推理结果一致。Draft 从服务启动开始走独立流程。
+
+图中蓝色实线表示主流程，绿色虚线连接同一步骤的模型适配。图按初版编号，当前步骤与覆盖范围以正文为准。
 
 [![从用例导入、配置获取到生成权重](assets/e2e/target-flow.png)](assets/e2e/target-flow.png)
+
+[编辑图源](assets/e2e/target-flow.drawio)
 
 ### 第一步到第五步，准备可重复生成的权重
 
@@ -57,9 +63,11 @@
 | 4. 对齐 checkpoint | 默认 HF 路径依次处理前缀、融合专家展开、名称映射、专家维度裁剪；加入 buffer 和额外参数，再执行整表适配，检查非空及重名 | MiniMax 展开规则不同，Vision 补视觉参数，Draft 改整张参数表。已经使用 checkpoint 名称的来源不能再次做 HF 展开 |
 | 5. 生成与写盘 | 用参数名和 payload seed 派生稳定随机种子。根据元数据逐个产生张量，参考路径写 safetensors、配置和索引，在线路径重新生成再发送 | 固定 buffer、整数路由、归一化常量、采样设备按模型保留。只共享遍历和目录准备，避免缓存整份设备权重 |
 
-**同一份权重为什么要走两条路？** 以 Qwen3.5 为例，参考侧把 A 写成 checkpoint，服务走正常启动加载得到 R(A)。在线侧不读取这份 checkpoint，trainer 用同一个 seed 从布局重新生成 A，通过 IPC 或 HCCL 更新。两条加载路径的推理结果应该相同。它们共享布局和采样规则，所以两边若同时漏掉一个参数，单看结果未必能发现。修改布局时仍需直接比较名称、形状、dtype 和内容摘要。
+**同一份权重走两条路径。** 参考服务从 checkpoint 冷加载 A，得到 R(A)。在线服务以 dummy 启动，trainer 用同一 seed 重新生成 A 并发送。两条路径共享布局和采样规则，若同时漏掉参数，结果仍可能一致。因此修改布局还要核对参数名、形状、dtype 和内容摘要。
 
 [![从参考服务到在线推理校验](assets/e2e/update-order.png)](assets/e2e/update-order.png)
+
+[编辑图源](assets/e2e/update-order.drawio)
 
 ### 第六步到第十步，更新并判断结果
 
@@ -71,7 +79,7 @@
 | 9. 更新与恢复 | 按轮次选 seed，暂停请求，发送权重，恢复后推理 | IPC 先释放显存，再唤醒权重和 KV；HCCL 使用单独训练卡。Draft 只更新一个角色。不能合并为固定的 pause/sleep/wake 模板 |
 | 10. 比对与退出 | [generation_signature](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L213-L258) 收集文本和逐 token logprob。检查轮数、初始可区分性及各轮预期，退出服务并清理 trainer、子进程、进程组、临时目录 | Vision、Step5 有图片请求；Draft 还看每个 rank 的内部状态。失败要报告模型、轮次和 seed，不能在发送失败后继续正常推理 |
 
-### 两条传输路径的顺序约束
+### 为什么后端和角色要保留独立流程
 
 - **IPC Target**　[执行位置](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L193-L239)。同一批 NPU 上既有 trainer 又有推理 worker。主进程 pause，执行 level 2 sleep，先唤醒 weights。两端同步后发送，再各自释放临时显存、再次同步，最后唤醒 KV 并推理。第二次同步确保对端也释放了显存。不能把释放动作移到 KV 恢复之后。
 - **HCCL Target**　[执行位置](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/hccl.py#L66-L115)。训练卡与推理卡分开。按 seed 生成权重，pause、发送、resume 后对比本轮参考。direct 使用 A/B/A，验证从 B 恢复到 A。无须引入 IPC 的共卡内存交接。
@@ -81,7 +89,9 @@
 
 [![公共流程与特有适配的位置](assets/e2e/model-layout.png)](assets/e2e/model-layout.png)
 
-判断一个模型该接入哪一层，先看它能否直接产生标准参数布局，再看同一份布局能否按公共规则生成值。只有配置差异时填 case。仅名称或形状不同就选现有适配函数。需要完全不同的数据来源、进程隔离或设备策略时才保留独立权重源。
+[编辑图源](assets/e2e/model-layout.drawio)
+
+传输顺序由后端和更新角色决定。模型差异主要集中在三个问题上：如何得到布局、哪些值不能随机生成、推理后还要检查什么。
 
 | 模型 | 特殊操作发生在哪里 | 具体行为 | 可以统一到哪里 | 必须保留的差异 |
 | --- | --- | --- | --- | --- |
@@ -99,7 +109,7 @@
 
 ## 派生参数与派生状态
 
-**谁提供输入，谁刷新状态，谁验证结果？** Trainer 按 checkpoint 约定提供输入。在线加载器负责让推理依赖的状态与新权重一致。测试通过冷加载参考、在线推理和必要的只读快照判断更新是否生效。测试若主动调用模型的融合或刷新函数，就会掩盖真实 reload 路径漏掉该步骤的问题。
+**发送什么由 checkpoint 约定决定，检查什么取决于推理读取了哪些状态。** Trainer 提供输入，加载器刷新派生状态，测试只观察结果。测试主动调用融合或刷新函数会掩盖 reload 漏掉的步骤。
 
 ### 沿十步主流程判断哪些数据需要发送
 
@@ -125,19 +135,11 @@
 
 **哪些模型无需追加检查？** 当前 BF16 EAGLE3、MTP 无需额外投影快照，DSpark 的 merged context WKV 已注册为 Parameter。三者继续复用公共参数检查。对于 [GLM-5.1 SFA](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L361-L368)，[Target 当前比较生成签名](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L222-L239)，只能说明被测输入上的推理行为。具体派生 KV 字段及刷新位置仍需沿生产加载路径核实，不能根据 case 名声称已逐项验证。
 
-**第五阶段的最小改法**　在 reference_check.py 内复用单个 Tensor 的摘要与地址提取，保留 DFlash 显式字段清单及缺失断言。等第二个模型有同类需求再抽取选择张量的接口。避免给所有 Target 增加逐参数回读、设备同步和哈希开销。第四阶段只维护各后端现有的恢复顺序，不能把 Draft 的地址稳定要求套用到释放后重建的 KV Cache。
-
-### 怎样证明检查能发现旧状态
-
-第二阶段先选已有两轮的代表用例，保持输入和配置相同。A/A 能检查重复加载，第二轮沿用第一轮状态也能通过。A/B 要先确认参考签名可区分，A/B/A 只在需要验证恢复的路径采用，最后一轮复用 A 参考。
-
-| 建议的最小反例实验，尚未执行 | 预期与判定边界 |
-| --- | --- |
-| 期望 B，实际重放 A | 第二轮必须失败。该实验只证明能发现整轮旧权重，无法单独证明派生张量检查有效 |
-| 离线复制 DFlash 的 D1 观测，仅把一个已确认不同的投影摘要替换成 D0 的值，保留参数和提议 | 内容比较必须失败。若两份摘要相同，先换可区分的字段或输入，不能要求所有常量随 seed 改变 |
-| 离线只改一个派生张量地址，保留正确摘要 | 地址断言必须失败。离线反例只验证断言，真实图复用仍需 NPU 在线执行 |
+**快照复用**　先在 reference_check.py 共享单个 Tensor 的摘要和地址提取，DFlash 保留字段清单和缺失断言。等第二个模型需要时再抽取张量选择接口，避免所有 Target 逐参数回读。
 
 ## 重构方案
+
+按测试执行顺序，先明确跑哪些组合，再统一权重生成和每轮校验。涉及设备、进程或缓存的改动单独验证。
 
 ### A. 统一入口声明，保留后端文件
 
@@ -161,7 +163,7 @@ cases = [
 
 未指定 reload 的 GLM 保留 None，不写环境变量。模型静态限制优先于通用 packed 跳过原因。合并前比较实际传给 runner 的参数、distinct_updates、ID 和 marks，不以节点总数替代逐项对照。
 
-### B. 统一生成过程，不统一模型布局来源
+### B. 不同布局共用权重生成流程
 
 **第一阶段已经做的部分**　[GLM 提交](https://github.com/Liccol/vllm-ascend/commit/05437b266) 将模型声明移出测试文件，训练进程构造 meta 模型，取消 pytest 导入时的全局注册。[ParamMeta 提交](https://github.com/Liccol/vllm-ascend/commit/53f221fd7) 去掉 TensorSpec 和长驻的重复参数表。布局适配期间的临时 tuple 仍供现有 expander、adapter 使用。上游要求 metadata 是 cached_property，保留该接口。缓存元数据，不缓存完整 payload。
 
@@ -188,7 +190,13 @@ cases = [
 | A/B/A | 可连续替换并恢复初始权重 | 不能定位具体哪一层错误 | 保留 HCCL direct，第三轮复用 R(A) |
 | D1/D0 | 更新 Draft 且不污染 Target | 不能仅凭最终文本判断 | 保留角色、快照、图重用检查 |
 
-A/B/A 只需要 A、B 两份不同参考。若把第二轮故意回放 A，公共校验仍然通过，说明断言没有证明新权重生效。该反例适合校验设计，不需要修改正式测试来绕过失败。
+**如何验证断言有效**　用以下反例分别检查整轮重放、派生内容和存储地址。实验尚未执行。
+
+| 反例实验 | 预期与判定边界 |
+| --- | --- |
+| 期望 B，实际重放 A | 第二轮必须失败。该实验只证明能发现整轮旧权重，无法单独证明派生张量检查有效 |
+| 离线复制 DFlash 的 D1 观测，仅把一个已确认不同的投影摘要替换成 D0 的值，保留参数和提议 | 内容比较必须失败。若两份摘要相同，先换可区分的字段或输入，不能要求所有常量随 seed 改变 |
+| 离线只改一个派生张量地址，保留正确摘要 | 地址断言必须失败。离线反例只验证断言，真实图复用仍需 NPU 在线执行 |
 
 ### D. 缩短准备流程，保留必要的状态边界
 
@@ -217,15 +225,16 @@ A/B/A 只需要 A、B 两份不同参考。若把第二轮故意回放 A，公�
 
 ---
 
-## 历史资料阅读说明
+## 附录
 
-以下保留历次实测、原始代码走读和上游调研，供复核设计依据。历史记录中的第一阶段曾包含参数化，旧的 V4.1 布局曾关闭 Engram；当前状态以本文前半部分为准。下列图片的可编辑 draw.io 文件与 PNG 同目录。
-
-审查基准为 [PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 [9a907d1c8](https://github.com/Liccol/vllm-ascend/commit/9a907d1c855aaa52526e45811d43c50b0f728da6)，基于 main `1f99dd21f`，配套 vLLM [d85892a64](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/distributed/weight_transfer/base.py#L191-L251)。初版只做源码审查，最新验证见整改进度。节点数按装饰器静态展开，未运行 pytest 或 NPU，不沿用变基前的通过率。
-
-**读图方式**　先沿蓝色实线看同一个 Qwen3.8 IPC 用例如何跑完，再横向看绿色虚线对应的模型差异。虚线表示同一步骤的处理差异，不表示并发执行。图 03 用相同步骤编号定位整改点。
+以下记录按当时的提交保留。旧版第一阶段包含参数化，旧版 V4.1 关闭了 Engram，均不代表本文基线。
 
 ## 整改进度
+
+第一阶段已补齐 A3 代表用例和 A5 Step5 双版本验证，未在同一提交跑完全部 29 个节点。
+
+<details>
+<summary>展开实测数据、环境与历次分支调整</summary>
 
 ### 2026-12-22 Step5 补验完成（53f221fd7）
 
@@ -411,6 +420,13 @@ ASCEND_RT_VISIBLE_DEVICES=6,7 python -m pytest -vs -rs "$p/ipc/target/test_minim
 ASCEND_RT_VISIBLE_DEVICES=8,9 python -m pytest -vs -rs "$p/ipc/target/test_deepseek_vision_ipc.py"
 ASCEND_RT_VISIBLE_DEVICES=10,11 python -m pytest -vs -rs "$p/ipc/target/test_deepseek_ipc.py"
 ```
+
+</details>
+
+<details>
+<summary>展开初版调研、模型对照和历史改造方案</summary>
+
+审查基准为 [PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 [9a907d1c8](https://github.com/Liccol/vllm-ascend/commit/9a907d1c855aaa52526e45811d43c50b0f728da6)，基于 main `1f99dd21f`，配套 vLLM [d85892a64](https://github.com/vllm-project/vllm/blob/d85892a64f90a9df1c03af975ee7010fee535c6d/vllm/distributed/weight_transfer/base.py#L191-L251)。初版只做源码审查，最新验证见整改进度。节点数按装饰器静态展开，未运行 pytest 或 NPU，不沿用变基前的通过率。
 
 ## 初版调研的结论与决策
 
@@ -612,7 +628,12 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 **最终建议**：先做第 1、3 项，两项分别落在权重生成和 IPC 发送，边界清楚且无需扩展 Case。第 2、4、5 项按独立提交推进。第 6 项及 Draft 布局复用在确认维护收益后再决定。保留有各自校验价值的模型与测试，不以删用例数衡量统一效果。
 
 
+</details>
+
 ## 6. vLLM 权重更新测试设计调研
+
+<details>
+<summary>展开上游用例与 Ascend 覆盖差异</summary>
 
 **第一阶段建议保持现有实现。** 上游把“数据有没有传对”“模型有没有用上新权重”“重复更新后服务状态是否正常”分给不同测试。对 #26932 最有帮助的是选对验证层次，明确每个用例能发现的错误。现有公共参数入口、按需生成权重和独立冷加载对照都值得保留。
 
@@ -655,7 +676,9 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 2. **按参数摘要可作排障工具。** 两个版本都有 [main 测试](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/tests/entrypoints/e2e/rl/state_transitions/test_weight_checker.py#L104-L133) 和 [tag 测试](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/tests/entrypoints/rl/state_transitions/test_weight_checker.py#L104-L133)，路径调整过。若要试用，先在隔离的小模型比较相同布局、相同 rank 的冷加载和在线 worker。避免在线上或共享服务执行 reset。上游 [main](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/vllm/model_executor/model_loader/weight_checksum.py#L37-L74) 涉及同步和主机拷贝，[tag](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/vllm/model_executor/model_loader/weight_checksum.py#L32-L43) 逐参数复制到 CPU。两者都从模型参数出发，不能覆盖全部运行时 buffer。尚未验证 NPU 布局、端点兼容性或开销，不建议全量加入 E2E。
 3. **保留后端时序。** [tag HTTP IPC](https://github.com/vllm-project/vllm/blob/4cc0dd4cb95e7cbe783e2532778520cfda95b914/examples/rl/rlhf_http_ipc.py#L172-L189) 显式 pause/resume，[配套 main](https://github.com/vllm-project/vllm/blob/99330f377dc502ffdfeec5a9912aa884f61cf871/examples/rl/rlhf_http_ipc.py#L156-L177) 由 trainer 管理。不能仅凭 main 示例删掉本仓 [IPC 的分阶段唤醒和双端同步](https://github.com/Liccol/vllm-ascend/blob/1de9093fb895e9259a9c63e48de01d2e8cf521c8/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L194-L224)。inproc 脚本和上述 M2N 整模型图复用测试在本次 tag 中不存在，只参考其验证思路。
 
-**收口建议**　#26932 无需因此增加测试节点、替换权重源或改默认组合。当前需补的是 Ascend 950 上的 Step5 E2E。上游 GPU 测试、A3 的张量读回和基线失败对照都不能代替 A5 实机结果。
+**结论**　保留 Ascend 实机验证。上游 GPU 测试和 A3 张量读回无法替代 A5 Step5 E2E。后续补测结果见[实测记录](#整改进度)。
+
+</details>
 
 ## 修订记录
 
@@ -676,3 +699,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 补齐 Step5 Ascend 950 双版本原用例及 A/B 实测。 | 53f221fd7 |
 | 2026-12-22 | 改为重构设计文档，补充十步流程、模型适配决策、可复用方法和分阶段验收。 | 53f221fd7 |
 | 2026-12-22 | 增补派生参数与状态的传输边界、DFlash 快照、分阶段复用方案和反例实验设计。 | 53f221fd7 |
+| 2026-12-22 | 精简正文，按测试流程衔接模型差异与重构方案，合并反例说明，折叠历史资料。 | 53f221fd7 |
