@@ -47,7 +47,9 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 从 [test_qwen_ipc.py:18–23](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L18-L23) 的 Qwen3.8 用例开始。收集时，[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L691-L699) 展开测试参数。执行时，测试函数调用 [IPC runner](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L123-L130)，由它调用 [make_weight_source()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1120-L1127) 创建权重源。
 
-**构造权重源时只确定布局和固定值。** [Qwen38WeightSource](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L454-L479) 继承 [公共构造流程](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L264-L334)，只重写 PLE 常量初始化。随机权重在参考写盘和在线发送时分别按需生成。
+**权重源先列出要生成的权重。** [Qwen38WeightSource](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L454-L479) 继承 [公共构造流程](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L264-L334)，只重写 PLE 常量初始化。第 04 步结束时，ParamMeta 已列出每个张量的名称、类型和形状，特殊 Buffer 已就绪。第 05 步按清单生成权重并写盘，供参考服务正常加载。第 09 步用同一套规则重新生成并发送权重，最后比对两条路径的推理结果。
+
+图中深蓝色横条标明五个阶段及其产物。沿左侧读调用顺序，向右看模型和后端差异。编号 01–10 与下方的模型差异表对应。
 
 [查看高清长图](assets/e2e/qwen38-call-flow.png) · [矢量图](assets/e2e/qwen38-call-flow.svg) · [编辑 draw.io 源文件](assets/e2e/qwen38-call-flow.drawio) · [按步骤查模型差异](#模型差异)
 
@@ -681,3 +683,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 三张图对齐正文十步，标注公共方法、模型适配与后端入口，区分现状和建议。 | 53f221fd7 |
 | 2026-12-22 | 改用 Qwen3.8 IPC 单条调用链长图，展开权重源内部步骤，标注文件行号和模型适配。 | 53f221fd7 |
 | 2026-12-22 | 按十步重排模型适配和复用边界，合并重复流程表，将图片入口移至长图上方。 | 53f221fd7 |
+| 2026-12-22 | 长图按五个阶段标注产物，展开模型构造、特殊 Buffer、布局转换和权重清单生成，区分写盘与在线发送。 | 53f221fd7 |
