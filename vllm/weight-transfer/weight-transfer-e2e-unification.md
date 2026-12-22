@@ -4,7 +4,7 @@
 
 **范围与基线**　2026-12-22，按 [#26932 当前提交 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer) 描述现状，关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。该 PR 尚未合入。本文只设计测试代码，不改变生产接口、后端支持范围或 CI 跳过策略。没有同机 CI 前后耗时数据，不承诺提速比例。
 
-[用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
+[用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [派生参数与派生状态](#派生参数与派生状态) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
 
 ## 用例与覆盖
 
@@ -97,6 +97,46 @@
 | Qwen3 EAGLE3 / DFlash | 4、7～10 | Draft 整表适配省略共享参数；EAGLE3 首层输入扩维，DFlash 还要看派生投影 | [Qwen 布局](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L87-L117) 与公共 Draft 更新、逐 rank 快照 | 不能只看生成文本，主模型可修正错误提议。DFlash 派生张量需独立检查 |
 | DeepSeek MTP / DSpark | 4、7～10 | 首层映射到 mtp.0，补方法专属投影及预测头 | [共享首层转换](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L118-L162)，共用角色控制 | 保留专属字段与跳过原因。代码存在不代表已通过实机验证 |
 
+## 派生参数与派生状态
+
+**谁提供输入，谁刷新状态，谁验证结果？** Trainer 按 checkpoint 约定提供输入。在线加载器负责让推理依赖的状态与新权重一致。测试通过冷加载参考、在线推理和必要的只读快照判断更新是否生效。测试若主动调用模型的融合或刷新函数，就会掩盖真实 reload 路径漏掉该步骤的问题。
+
+### 沿十步主流程判断哪些数据需要发送
+
+| 数据与步骤 | 现有模型示例 | 传输和验证边界 |
+| --- | --- | --- |
+| 原始参数，步骤 3～5、8～9 | Linear、Embedding、MoE Expert | 按有序 ParamMeta 生成。参考写盘与在线发送使用同一份布局和生成规则 |
+| checkpoint 中的 buffer，步骤 3～5 | GLM Flash 的 bias、Step5 的 ssmax_s | 按各自来源核对名称、形状、精度和取值。只遍历 named_parameters() 会漏掉这类输入，见 [公共收集逻辑](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L281-L322) 和 [Step5 布局](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1042-L1054) |
+| 配置决定的布局和常量，步骤 2～5 | DeepSeek V4.1 Engram、Qwen3.8 PLE | [EngramLayout](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L830-L845) 决定表的行数，发送的是按该形状生成的表。PLE 的三个整数 buffer 则需要实际取值，不能用随机整数替代 |
+| 权重派生张量，步骤 6、9～10 | DFlash 融合 KV、堆叠权重和归一化别名 | 由模型在加载时维护。没有独立 checkpoint 条目的中间结果无需追加到发送列表。检查已有参数快照是否覆盖，遗漏的推理依赖再单独观察 |
+| 推理运行时状态，步骤 7、9～10 | IPC Target 的 KV Cache、Draft 的捕获图 | 不随权重传输。[IPC Target](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L198-L224) 完成更新后再唤醒 KV Cache。Draft 只替换一个角色，保留另一个模型和图执行所依赖的地址 |
+
+**第三阶段的复用边界**　[Qwen3.8 的 _fixed_buffer_values](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L455-L479) 调用模型实现生成 layer_multipliers、ngram_heads_vocab_sizes、ngram_heads_offsets。模型负责计算，公共遍历按名称取固定值，其余参数继续走既有生成规则。Engram 只把算好的布局交给公共遍历。不要把形状计算、固定值初始化和运行时张量刷新塞进同一个回调。验收时固定配置切换 seed，检查 PLE 常量不变、Engram 表形状不变、应变化的随机权重可区分。
+
+### 以 DFlash 为例判断更新是否真正生效
+
+设原始权重为 W，推理实际读取融合结果 F(W)。若第二轮参数已经变成 B，融合结果仍是 F(A)，只比较原始参数会通过。若融合内容正确但换了存储地址，捕获图仍有读取旧地址的风险。两种故障需要不同证据。
+
+| 当前检查 | 比较对象 | 能发现的问题 |
+| --- | --- | --- |
+| [额外张量快照](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L420-L440) | 逐 rank 读取 _fused_kv_weight、_k_norm_weights、_hidden_norm_weight，分别取摘要和地址 | 三者是普通 Tensor，模型参数枚举无法完整覆盖。必需字段缺失时直接失败 |
+| [内容与推理结果](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L219-L273) | 同一 rank 的在线 D1 对冷加载 D1，恢复 D0 对在线初始 D0。同步检查 T0 和 Draft 提议 | 派生内容未刷新、误改 Target、恢复失败。最终文本相同也不能代替提议检查 |
+| [地址和图执行](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L245-L273) | 在同一在线进程、同一 rank 内比较更新前后地址，另查图复用 | 发现存储被替换或没有继续回放图。冷加载服务与在线服务之间只比较内容，不比较指针 |
+
+**哪些模型无需追加检查？** 当前 BF16 EAGLE3、MTP 无需额外投影快照，DSpark 的 merged context WKV 已注册为 Parameter。三者继续复用公共参数检查。对于 [GLM-5.1 SFA](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L361-L368)，[Target 当前比较生成签名](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L222-L239)，只能说明被测输入上的推理行为。具体派生 KV 字段及刷新位置仍需沿生产加载路径核实，不能根据 case 名声称已逐项验证。
+
+**第五阶段的最小改法**　在 reference_check.py 内复用单个 Tensor 的摘要与地址提取，保留 DFlash 显式字段清单及缺失断言。等第二个模型有同类需求再抽取选择张量的接口。避免给所有 Target 增加逐参数回读、设备同步和哈希开销。第四阶段只维护各后端现有的恢复顺序，不能把 Draft 的地址稳定要求套用到释放后重建的 KV Cache。
+
+### 怎样证明检查能发现旧状态
+
+第二阶段先选已有两轮的代表用例，保持输入和配置相同。A/A 能检查重复加载，第二轮沿用第一轮状态也能通过。A/B 要先确认参考签名可区分，A/B/A 只在需要验证恢复的路径采用，最后一轮复用 A 参考。
+
+| 建议的最小反例实验，尚未执行 | 预期与判定边界 |
+| --- | --- |
+| 期望 B，实际重放 A | 第二轮必须失败。该实验只证明能发现整轮旧权重，无法单独证明派生张量检查有效 |
+| 离线复制 DFlash 的 D1 观测，仅把一个已确认不同的投影摘要替换成 D0 的值，保留参数和提议 | 内容比较必须失败。若两份摘要相同，先换可区分的字段或输入，不能要求所有常量随 seed 改变 |
+| 离线只改一个派生张量地址，保留正确摘要 | 地址断言必须失败。离线反例只验证断言，真实图复用仍需 NPU 在线执行 |
+
 ## 重构方案
 
 ### A. 统一入口声明，保留后端文件
@@ -166,10 +206,10 @@ A/B/A 只需要 A、B 两份不同参考。若把第二轮故意回放 A，公�
 | --- | --- | --- |
 | 1 | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已提交，尚未合入。只包含 GLM 和 ParamMeta | 29 个节点 ID 保持一致。GLM 132 个张量按名称比较一致，bias 从第 119 位移动至第 132 位，其他相对顺序不变。A3 代表用例和 A5 Step5 双版本实测见下文 |
 | 独立整理 | 入口参数化，已从第一阶段撤出 | 对照每个节点和真实调用参数，CI 筛选器无意外变化。单独评审，不依赖新增后端分派层 |
-| 3 先行 | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿，待对齐当前第一阶段 | 同 seed 的布局、内容、顺序和落盘索引对照。CPU 写盘与在线读回一致。旧分支结果不能替代新 head |
+| 3 先行 | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿，待对齐当前第一阶段 | 跨 seed 核对 PLE 常量和 Engram 形状。同 seed 的布局、内容、顺序和落盘索引对照。CPU 写盘与在线读回一致。旧分支结果不能替代新 head |
 | 2 | 多轮结果校验，待实施 | A/B 可区分，错误重放被检出；A/B/A 正确恢复。记录新增冷加载次数 |
 | 4 | IPC 生命周期，待实施 | 两端顺序、异常、超时、下一次建组；若新增同步或拷贝，补同环境前后性能对照 |
-| 5 | Draft 重复准备和快照，待实施 | T0 不变、D1 更新、D0 恢复，逐 rank 验证地址和图，记录实际节省的写盘与 RPC 次数 |
+| 5 | Draft 重复准备和快照，待实施 | T0 不变、D1 更新、D0 恢复，逐 rank 验证 DFlash 派生内容、地址和图，记录实际节省的写盘与 RPC 次数 |
 
 **性能评估方式**　先在同一机器、同一卡对、同一软件版本和相同模型配置测基线，再仅切换被评估改动。资产冷缓存和热缓存分开，分段记录资源准备、布局构造、写盘、参考启动、在线启动、更新和推理。至少重复三次，给出中位数及范围，同时报告总耗时和峰值占用。既有 Step5 两个版本耗时包含不同的下载开销，不能当成重构收益。
 
@@ -635,3 +675,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 移除 GLM bias 重注册，记录布局对照和双版本实机验证。 | 53f221fd7 |
 | 2026-12-22 | 补齐 Step5 Ascend 950 双版本原用例及 A/B 实测。 | 53f221fd7 |
 | 2026-12-22 | 改为重构设计文档，补充十步流程、模型适配决策、可复用方法和分阶段验收。 | 53f221fd7 |
+| 2026-12-22 | 增补派生参数与状态的传输边界、DFlash 快照、分阶段复用方案和反例实验设计。 | 53f221fd7 |
