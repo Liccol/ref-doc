@@ -158,13 +158,33 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 重构方案
 
-按测试执行顺序，先明确跑哪些组合，再统一权重生成和每轮校验。涉及设备、进程或缓存的改动单独验证。
+前文沿一次测试的执行顺序介绍代码。以下按提交顺序拆分重构，每个阶段独立评审和验收。
 
-### A. 统一入口声明，保留后端文件
+| 阶段 | 要解决的问题 | 设计基线上的进度 |
+| --- | --- | --- |
+| [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已提交 |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | 旧版有实现，已从第一阶段撤出 |
+| [三、统一权重生成流程](#第三阶段统一权重生成流程) | 不同模型如何共用生成和写盘逻辑？ | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿待对齐 |
+| [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些准备工作可以少做一次？ | 待实施 |
+| [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 如何发现某一轮仍在使用旧权重？ | 待实施 |
 
-**现状**　[case.py 657 行起](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L657-L704) 的 pytest_model_cases 先根据 full_transfer_matrix 隐式过滤，再由两个 Qwen wrapper 拆出参数重新包装。DeepSeek 又通过装饰器展开 reload_mode。评审一个模型时需要同时读入口、模型标记和 wrapper。
+## 第一阶段：清理代码结构，删除冗余定义
 
-**建议**　单独提交参数化改造。一个函数接收模型集合、后端、打包方式和重载模式，每次只展开一组有效组合。IPC/HCCL 文件仍各自绑定 runner，backend 用于选择和检查测试参数。ID、模型标记和 skip 原因只构造一次。不提供“默认全组合”开关。以下为目标调用示意，尚未进入 #26932。
+**现状**　重构前，GLM Flash 的配置和模型构造散落在测试入口，导入时修改 Transformers 全局注册表。权重源同时维护本地 TensorSpec 和上游 ParamMeta。
+
+**优化方案**　[迁移 GLM 配置](https://github.com/Liccol/vllm-ascend/commit/05437b266)，通过 `meta_model_builder` 在训练进程构造模型，沿用公共路径收集 bias。[复用 ParamMeta](https://github.com/Liccol/vllm-ascend/commit/53f221fd7)，删除 TensorSpec 和重复保存的参数表。保留布局转换所需的临时元组及上游要求的 `metadata` 缓存属性。
+
+**代码位置**　`ipc/target/test_glm_ipc.py`、`case.py`、`checkpoint_adapters.py`、`weight_source.py`。
+
+**预期收益**　收集测试时无需注册模型，后续生成和传输使用同一份权重清单。
+
+**验收标准**　29 个节点 ID 不变。按名称对比 GLM 的 132 个张量，形状、类型和内容摘要一致。已确认 bias 从第 119 位移至第 132 位，其余相对顺序不变。A3 代表用例及 A5 Step5 双版本结果见[实测记录](#整改进度)。
+
+## 第二阶段：统一测试入口
+
+**现状**　`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
+
+**优化方案**　删除模型专用包装函数和隐式开关。由 `pytest_model_cases()` 接收四个参数，一次展开一组有效组合。IPC 和 HCCL 在各自文件中绑定执行器。以 Qwen3.5 IPC 为例，分两次声明可避免意外增加 packed + direct。
 
 ```python
 # IPC 入口。HCCL 在自身文件中列出组合。
@@ -180,13 +200,17 @@ cases = [
 ]
 ```
 
-未指定 reload 的 GLM 保留 None，不写环境变量。模型静态限制优先于通用 packed 跳过原因。合并前比较实际传给 runner 的参数、distinct_updates、ID 和 marks，不以节点总数替代逐项对照。
+**代码位置**　[case.py 的参数展开逻辑](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L657-L704) 和各后端的测试入口。
 
-### B. 不同布局共用权重生成流程
+**预期收益**　新增模型只需声明有效组合，测试 ID、模型标记和跳过原因由公共函数生成。
 
-**第一阶段已经做的部分**　[GLM 提交](https://github.com/Liccol/vllm-ascend/commit/05437b266) 将模型声明移出测试文件，训练进程构造 meta 模型，取消 pytest 导入时的全局注册。[ParamMeta 提交](https://github.com/Liccol/vllm-ascend/commit/53f221fd7) 去掉 TensorSpec 和长驻的重复参数表。布局适配期间的临时 tuple 仍供现有 expander、adapter 使用。上游要求 metadata 是 cached_property，保留该接口。缓存元数据，不缓存完整 payload。
+**验收标准**　逐节点对比 ID、标记、跳过原因、CI 筛选结果和执行器实参。保留 Kimi 的 `distinct_updates`、GLM 未指定重载时的默认行为和模型独立限制。
 
-**下一步**　[第三阶段草稿的独立差异](https://github.com/Liccol/vllm-ascend/compare/1de9093fb...9d0bc324c) 已试做共享生成。该分支从旧版第一阶段派生，不能直接把相对当前第一阶段的 14 文件差异全部合入。迁移时仅取权重源相关逻辑，保留最新 GLM buffer 处理和原 pytest 入口。
+## 第三阶段：统一权重生成流程
+
+**现状**　公共权重源、DeepSeek V4.1 和 Step5 获取布局的方式不同，但都要逐个生成张量、准备目录、写盘和发送。
+
+**优化方案**　模型提供有序 ParamMeta、固定值和特殊取值规则。公共代码负责遍历、采样及写盘准备。下表为目标分工。
 
 | 公共方法或职责 | 输入和输出 | 不应承担的工作 |
 | --- | --- | --- |
@@ -196,11 +220,36 @@ cases = [
 | iter_full() | 对接上游传输接口，按需将在线张量移到 trainer 设备 | 不能让 Step5 落盘也走在线搬运 |
 | 公共 checkpoint 准备 | 创建目录、复制配置和 tokenizer、按实际 dtype 计算字节数 | 分片索引、Draft 子目录和特有配置仍由相应 writer 负责 |
 
-**扩展边界**　若将来加入量化子类，原始 BF16 布局与传输布局就不再相同。届时要同时审查父类迭代、子类 metadata 和 scale 插入顺序。当前第一阶段没有这种调用方，不为在途实现增加兼容层。
+**代码位置**　`weight_source.py`。迁移 [#27263 的权重源改动](https://github.com/Liccol/vllm-ascend/compare/1de9093fb...9d0bc324c) 时，保留第一阶段的 GLM buffer 处理和第二阶段的测试入口，避免带回旧分支的参数化实现。
 
-### C. 统一每轮期望结果，分别执行传输
+**预期收益**　模型只需维护布局和取值差异。Step5 写盘继续使用 CPU，在线传输时才搬到 NPU。
 
-将“按什么顺序更新”和“如何发送”分开。复用 [IPC 已有不同 seed 路径](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L146-L169) 和 [HCCL 的参考字典](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/hccl.py#L66-L115)。公共方法接收 seed 序列、参考签名和每轮结果。先检查长度和参考是否可区分，再逐轮匹配，失败打印 case、backend、packed、reload、轮次和 seed。IPC 主进程及 peer 必须拿到相同序列。不能只改 rank 0。
+**验收标准**　固定 seed 比较重构前后的参数顺序、名称、形状、类型、内容摘要和分片索引。核对写盘与在线传输内容。切换 seed 后，PLE 常量、Engram 形状保持不变，随机权重可区分。
+
+## 第四阶段：精简准备与执行流程
+
+**现状**　Draft 的两份 checkpoint 包含相同的主模型，IPC 两端也有相同的发送步骤。跨用例缓存和重复 RPC 的收益仍需测量。
+
+**优化方案**　保持每轮输入、参考结果和断言不变。优先复用同一用例内的只读数据和同一轮的观测结果，分别保留 IPC、HCCL 和 Draft 的资源管理顺序。
+
+| 优化点 | 最小改法 | 先验证什么 |
+| --- | --- | --- |
+| Draft 两份 checkpoint 重写相同 T0 | 在单个用例临时目录内复用只读 target 文件，两套 Draft 保持独立。先验证 writer 是否重写共享索引或配置 | 两份 target 内容一致，D0/D1 不同。异常退出无悬挂路径。记录写入字节、准备耗时和总耗时 |
+| Qwen 不同 reload 模式重复准备 | 只在同进程、同布局、同资产版本、同 seed 时试验复用 checkpoint 文件。保留不同 reload 条件的独立参考推理 | 同进程复用次数、临时磁盘峰值、模式相关错误能否被检出。无可测收益时不引入跨用例缓存 |
+| IPC 双端重复发送代码 | 只提取双方完全相同的同步、发送、释放、同步序列。Target 保留分阶段 wake，Draft 保留角色选择 | peer 超时、发送失败、释放后重新建组。不能在 finally 中无条件执行对端已经无法参与的 barrier |
+| Draft 多次读取 worker 状态 | [一次观测](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L113-L133) 已可返回快照、语义结果和运行状态。优先复用同轮数据，确认有重复 RPC 再删 | 跨服务仅比较内容，地址只在同一在线服务中比较。每个 rank 的主辅模型摘要、投影地址、图执行仍要覆盖 |
+
+**代码位置**　`draft.py` 准备主辅模型，`reference_check.py` 管理参考结果，`npu_ipc.py` 和 `hccl.py` 管理通信与设备。
+
+**预期收益**　减少重复写盘和状态读取，降低维护两份 IPC 发送逻辑的成本。实际节省量以同环境对照为准。
+
+**验收标准**　核对原有轮次、签名和断言，覆盖对端超时、发送失败、资源释放及再次建组。固定硬件、软件、模型和输入，分开记录冷、热缓存下的写盘量、RPC 次数、总耗时与峰值占用。新增同步或拷贝时补充端到端性能对照。
+
+## 第五阶段：统一多轮更新及结果校验
+
+**现状**　IPC 和 HCCL 分别管理更新顺序及预期结果。若两轮都加载 A，第二轮漏写仍能通过。
+
+**优化方案**　公共逻辑接收 seed 序列、参考签名和逐轮观测，先核对轮数及不同权重的可区分性，再逐轮比对。IPC 主进程与对端使用相同序列，后端各自执行传输。Draft 保留角色隔离和图复用检查。
 
 | 轮次 | 证明什么 | 不能发现什么 | 使用建议 |
 | --- | --- | --- | --- |
@@ -209,42 +258,23 @@ cases = [
 | A/B/A | 可连续替换并恢复初始权重 | 不能定位具体哪一层错误 | 保留 HCCL direct，第三轮复用 R(A) |
 | D1/D0 | 更新 Draft 且不污染 Target | 不能仅凭最终文本判断 | 保留角色、快照、图重用检查 |
 
-**如何验证断言有效**　用以下反例分别检查整轮重放、派生内容和存储地址。实验尚未执行。
+**代码位置**　[IPC 的 seed 序列](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L146-L169)、[HCCL 的参考结果](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/hccl.py#L66-L115)、`reference_check.py` 的逐轮断言及 `draft.py` 的逐 rank 观测。
 
-| 反例实验 | 预期与判定边界 |
-| --- | --- |
-| 期望 B，实际重放 A | 第二轮必须失败。该实验只证明能发现整轮旧权重，无法单独证明派生张量检查有效 |
-| 离线复制 DFlash 的 D1 观测，仅把一个已确认不同的投影摘要替换成 D0 的值，保留参数和提议 | 内容比较必须失败。若两份摘要相同，先换可区分的字段或输入，不能要求所有常量随 seed 改变 |
-| 离线只改一个派生张量地址，保留正确摘要 | 地址断言必须失败。离线反例只验证断言，真实图复用仍需 NPU 在线执行 |
+**预期收益**　能定位哪一轮未生效，并避免为 A/B/A 的第三轮重复冷启动。失败信息包含模型、后端、打包方式、重载模式、轮次和 seed。
 
-### D. 缩短准备流程，保留必要的状态边界
-
-| 优化点 | 最小改法 | 先验证什么 |
-| --- | --- | --- |
-| Draft 两份 checkpoint 重写相同 T0 | 在单个用例临时目录内复用只读 target 文件，两套 Draft 保持独立。先验证 writer 是否重写共享索引或配置 | 两份 target 内容一致，D0/D1 不同。异常退出无悬挂路径。记录写入字节、准备耗时和总耗时 |
-| Qwen 不同 reload 模式重复准备 | 只在同进程、同布局、同资产版本、同 seed 时试验复用 checkpoint 文件。保留不同 reload 条件的独立参考推理 | 跨进程命中率、临时磁盘峰值、模式相关错误能否被检出。无可测收益时不引入跨用例缓存 |
-| IPC 双端重复发送代码 | 只提取双方完全相同的同步、发送、释放、同步序列。Target 保留分阶段 wake，Draft 保留角色选择 | peer 超时、发送失败、释放后重新建组。不能在 finally 中无条件执行对端已经无法参与的 barrier |
-| Draft 多次读取 worker 状态 | [一次观测](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L113-L133) 已可返回快照、语义结果和运行状态。优先复用同轮数据，确认有重复 RPC 再删 | 跨服务仅比较内容，地址只在同一在线服务中比较。每个 rank 的主辅模型摘要、投影地址、图执行仍要覆盖 |
-| packed 失败难定位 | 先用固定值小张量核对名称、边界和每轮加载次数，再用真实模型 A/B 验证 | 至少跨多个 chunk 和缓冲复用周期。单次成功不构成取消跳过标记的依据 |
+**验收标准**　先确认 R(A) 与 R(B) 可区分。期望 B 时故意重放 A，第二轮必须失败。正常 A/B/A 的第三轮应恢复 R(A)。Draft 更新与恢复期间 T0 保持不变，D1、D0 的提议匹配各自参考，地址和图复用检查仍有效。以上为计划验证项。
 
 ## 落地与验收
 
-| 次序 | 交付内容与状态 | 验收条件 |
-| --- | --- | --- |
-| 1 | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已提交，尚未合入。只包含 GLM 和 ParamMeta | 29 个节点 ID 保持一致。GLM 132 个张量按名称比较一致，bias 从第 119 位移动至第 132 位，其他相对顺序不变。A3 代表用例和 A5 Step5 双版本实测见下文 |
-| 独立整理 | 入口参数化，已从第一阶段撤出 | 对照每个节点和真实调用参数，CI 筛选器无意外变化。单独评审，不依赖新增后端分派层 |
-| 3 先行 | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿，待对齐当前第一阶段 | 跨 seed 核对 PLE 常量和 Engram 形状。同 seed 的布局、内容、顺序和落盘索引对照。CPU 写盘与在线读回一致。旧分支结果不能替代新 head |
-| 2 | 多轮结果校验，待实施 | A/B 可区分，错误重放被检出；A/B/A 正确恢复。记录新增冷加载次数 |
-| 4 | IPC 生命周期，待实施 | 两端顺序、异常、超时、下一次建组；若新增同步或拷贝，补同环境前后性能对照 |
-| 5 | Draft 重复准备和快照，待实施 | T0 不变、D1 更新、D0 恢复，逐 rank 验证 DFlash 派生内容、地址和图，记录实际节省的写盘与 RPC 次数 |
-
-**性能评估方式**　先在同一机器、同一卡对、同一软件版本和相同模型配置测基线，再仅切换被评估改动。资产冷缓存和热缓存分开，分段记录资源准备、布局构造、写盘、参考启动、在线启动、更新和推理。至少重复三次，给出中位数及范围，同时报告总耗时和峰值占用。既有 Step5 两个版本耗时包含不同的下载开销，不能当成重构收益。
+每个阶段单独提交，按受影响的模型与路径验证。记录提交、配套版本、硬件、命令和结果，分别列出 IPC/HCCL、packed/unpacked 的实际覆盖。手工调用执行器与默认 pytest 结果分列。跨 chunk 的 packed 问题单独跟踪，保留现有跳过策略。
 
 **新模型接入示例**　若新模型只有 checkpoint 前缀不同，在 case 设置 checkpoint_model_prefix 即可。若多出一个融合矩阵，先检查 expand_fused_expert_params 能否处理；仅为额外矩阵增加精确匹配，其他名称回落公共实现。若不支持 AutoModelForCausalLM，先判断能否用局部 meta_model_builder 或 checkpoint_shape_builder 解决；只有布局来源或生成设备确实不同时才创建专用 source。最后在对应后端入口显式列出组合，并说明可观测的回归风险。
 
 ---
 
 ## 附录
+
+历史记录沿用当时的阶段编号，当前实施顺序以[重构方案](#重构方案)为准。
 
 以下记录按当时的提交保留。旧版第一阶段包含参数化，旧版 V4.1 关闭了 Engram，均不代表本文基线。
 
@@ -725,3 +755,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 长图按五个阶段标注产物，展开模型构造、特殊 Buffer、布局转换和权重清单生成，区分写盘与在线发送。 | 53f221fd7 |
 | 2026-12-22 | 在长图上方提供从 draw.io 提取的完整流程表，无需访问图片服务器。 | 53f221fd7 |
 | 2026-12-22 | 模型差异按长图五阶段、18 个调用节点排列，移除派生状态独立章节。 | 53f221fd7 |
+| 2026-12-23 | 将重构方案按五个阶段重排，分别列出代码位置、收益与验收标准，区分流程精简和校验增强。 | 53f221fd7 |
