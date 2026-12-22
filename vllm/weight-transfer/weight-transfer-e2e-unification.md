@@ -6,6 +6,12 @@
 
 ## 整改进度
 
+### 2026-12-22 Step5 补验完成（53f221fd7）
+
+Ascend 950DT，Step-5-Preview-BF16 精简 VL 模型，TP2、IPC unpacked、layerwise。vLLM 99330f377 和 v0.35.0 原用例分别通过，耗时 316.85 秒、528.17 秒。tag 包含下载，耗时不可直接比较。两版另跑不同权重 A/B，均通过。四次运行各完成两轮更新和文本、图像推理。A/B 冷加载输出可区分，更新结果逐轮匹配。下文 A5 待验证为此前历史状态。
+
+隔离部署源码，沿用 nightly 镜像原生扩展。main 使用本地生成的版本信息 0.35.1.dev0+g99330f377，避免误选 tag 专用逻辑，并在隔离目录补装 meteorjson 3.13.0。命令见 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932)，本地日志 Step5-A5-53f221fd7.tar.gz。
+
 ### 2026-12-22 第一阶段最终补测（53f221fd7）
 
 GLM-5.3 Flash 的 e_score_correction_bias 沿用公共持久化 buffer 枚举，修正 metadata 属性说明，保留 self.metadata。相对 77df0e818，两个配套版本的 132 个张量按名称对照，形状、dtype、CPU 内容摘要均一致。bias 从第 119 位移动至第 132 位，其余相对顺序不变。
@@ -446,3 +452,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-21 | 补充第 6 节，调研上游传输、重载、推理断言与版本差异，给出第一阶段建议。 | 1de9093fb |
 | 2026-12-22 | 收窄第一阶段，更新双版本 UT 和收集结果。 | 77df0e818 |
 | 2026-12-22 | 移除 GLM bias 重注册，记录布局对照和双版本实机验证。 | 53f221fd7 |
+| 2026-12-22 | 补齐 Step5 Ascend 950 双版本原用例及 A/B 实测。 | 53f221fd7 |
