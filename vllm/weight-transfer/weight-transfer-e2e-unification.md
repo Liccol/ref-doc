@@ -45,13 +45,16 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 主流程
 
-以图中的 Qwen3.8 IPC Target 为例。前五步确定要发送的权重，后五步验证在线更新与冷加载的推理结果一致。Draft 从服务启动开始走独立流程。
+从 [test_qwen_ipc.py:18–23](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L18-L23) 的 Qwen3.8 用例开始。收集时，[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L691-L699) 展开测试参数。执行时，测试函数调用 [IPC runner](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L123-L130)，由它调用 [make_weight_source()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1120-L1127) 创建权重源。
 
-图 01、02 沿蓝色实线读主流程，绿色虚线指向同一步骤的适配。框内列出关键方法，编号对应正文十步。图 03 左侧定位现有代码，右侧列出改造建议。
+**构造权重源时只确定布局和固定值。** [Qwen38WeightSource](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L454-L479) 继承 [公共构造流程](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L264-L334)，只重写 PLE 常量初始化。随机权重在参考写盘和在线发送时分别按需生成。
 
-[![从用例导入、配置获取到生成权重](assets/e2e/target-flow.png)](assets/e2e/target-flow.png)
+[![Qwen3.8 IPC 从用例收集到逐轮推理校验，右侧为模型适配](assets/e2e/qwen38-call-flow.png)](assets/e2e/qwen38-call-flow.png)
 
-[编辑图源](assets/e2e/target-flow.drawio)
+[查看高清长图](assets/e2e/qwen38-call-flow.png) · [矢量图](assets/e2e/qwen38-call-flow.svg) · [编辑 draw.io 源文件](assets/e2e/qwen38-call-flow.drawio)
+
+<details>
+<summary>展开十步对照表 · 公共职责与模型差异</summary>
 
 ### 第一步到第五步，准备可重复生成的权重
 
@@ -65,10 +68,6 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 **同一份权重走两条路径。** 参考服务从 checkpoint 冷加载 A，得到 R(A)。在线服务以 dummy 启动，trainer 用同一 seed 重新生成 A 并发送。两条路径共享布局和采样规则，若同时漏掉参数，结果仍可能一致。因此修改布局还要核对参数名、形状、dtype 和内容摘要。
 
-[![从参考服务到在线推理校验](assets/e2e/update-order.png)](assets/e2e/update-order.png)
-
-[编辑图源](assets/e2e/update-order.drawio)
-
 ### 第六步到第十步，更新并判断结果
 
 | 步骤 | 主流程 | 差异及合并边界 |
@@ -79,6 +78,8 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 | 9. 更新与恢复 | 按轮次选 seed，暂停请求，发送权重，恢复后推理 | IPC 先释放显存，再唤醒权重和 KV；HCCL 使用单独训练卡。Draft 只更新一个角色。不能合并为固定的 pause/sleep/wake 模板 |
 | 10. 比对与退出 | [generation_signature](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L213-L258) 收集文本和逐 token logprob。检查轮数、初始可区分性及各轮预期，退出服务并清理 trainer、子进程、进程组、临时目录 | Vision、Step5 有图片请求；Draft 还看每个 rank 的内部状态。失败要报告模型、轮次和 seed，不能在发送失败后继续正常推理 |
 
+</details>
+
 ### 为什么后端和角色要保留独立流程
 
 - **IPC Target**　[执行位置](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L193-L239)。同一批 NPU 上既有 trainer 又有推理 worker。主进程 pause，执行 level 2 sleep，先唤醒 weights。两端同步后发送，再各自释放临时显存、再次同步，最后唤醒 KV 并推理。第二次同步确保对端也释放了显存。不能把释放动作移到 KV 恢复之后。
@@ -86,10 +87,6 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 - **Draft**　[执行位置](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L150-L275)。以相同 T0 构造两套组合，D0 的 seed 为 0，D1 为 1。冷加载 T0+D1 后记录参考，在线启动 T0+D0 并记录初始状态。只把 D0 改成 D1，再恢复 D0。直接复用初始观测验证恢复，不再冷启动 D0。level 2 sleep 会丢弃两个模型的权重，因此不能用于这个事务。发送失败时保持暂停，清理阶段结束图采集。
 
 ## 模型差异
-
-[![公共流程与特有适配的位置](assets/e2e/model-layout.png)](assets/e2e/model-layout.png)
-
-[编辑图源](assets/e2e/model-layout.drawio)
 
 传输顺序由后端和更新角色决定。模型差异主要集中在三个问题上：如何得到布局、哪些值不能随机生成、推理后还要检查什么。
 
@@ -701,3 +698,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 增补派生参数与状态的传输边界、DFlash 快照、分阶段复用方案和反例实验设计。 | 53f221fd7 |
 | 2026-12-22 | 精简正文，按测试流程衔接模型差异与重构方案，合并反例说明，折叠历史资料。 | 53f221fd7 |
 | 2026-12-22 | 三张图对齐正文十步，标注公共方法、模型适配与后端入口，区分现状和建议。 | 53f221fd7 |
+| 2026-12-22 | 改用 Qwen3.8 IPC 单条调用链长图，展开权重源内部步骤，标注文件行号和模型适配。 | 53f221fd7 |

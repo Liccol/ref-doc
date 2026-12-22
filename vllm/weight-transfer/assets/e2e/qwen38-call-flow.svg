@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="2466" font-family="Microsoft YaHei,sans-serif"><rect width="100%" height="100%" fill="white"/>
+<rect x="16" y="12" width="1048" height="86" rx="9" fill="#112F4C" stroke="#112F4C"/>
+<text x="32" y="43" font-size="25" font-weight="bold" fill="#FFFFFF">Qwen3.8 IPC   /   从测试入口到权重生效</text>
+<text x="32" y="79" font-size="16" font-weight="normal" fill="#D5EBFF">左侧沿实际调用顺序向下读，右侧虚线标注模型和后端差异。编号对应正文十步。    53f221fd7</text>
+<rect x="16" y="119" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="149" font-size="19" font-weight="bold" fill="#123F70">01   收集参数   ·   test_qwen_ipc.py:18</text>
+<text x="32" y="177" font-size="16" font-weight="normal" fill="#244E79">pytest_qwen38_flash_reload_cases()</text>
+<text x="32" y="205" font-size="16" font-weight="normal" fill="#244E79">调用 pytest_model_cases() 生成参数组</text>
+<rect x="560" y="119" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="149" font-size="19" font-weight="bold" fill="#076050">Qwen3.8   ·   case.py:691</text>
+<text x="576" y="177" font-size="16" font-weight="normal" fill="#254B46">只展开 IPC / unpacked / layerwise</text>
+<text x="576" y="205" font-size="16" font-weight="normal" fill="#254B46">Qwen3.5 另走 pytest_qwen_reload_cases()</text>
+<path d="M508 172L560 172" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,172 551,167 551,177" fill="#51877F"/>
+<rect x="16" y="258" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="288" font-size="19" font-weight="bold" fill="#123F70">01   执行测试   ·   test_qwen_ipc.py:22</text>
+<text x="32" y="316" font-size="16" font-weight="normal" fill="#244E79">test_npu_ipc_weight_transfer_transaction()</text>
+<text x="32" y="344" font-size="16" font-weight="normal" fill="#244E79">传入 case、packed、reload_mode</text>
+<rect x="560" y="258" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="288" font-size="19" font-weight="bold" fill="#076050">Qwen3.8   ·   case.py:179</text>
+<text x="576" y="316" font-size="16" font-weight="normal" fill="#254B46">QWEN38_CASE 声明模型、缩模配置与工厂</text>
+<text x="576" y="344" font-size="16" font-weight="normal" fill="#254B46">此时尚未生成权重</text>
+<path d="M508 311L560 311" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,311 551,306 551,316" fill="#51877F"/>
+<path d="M262 225L262 258" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,258 257,249 267,249" fill="#3477B3"/>
+<rect x="16" y="397" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="427" font-size="19" font-weight="bold" fill="#123F70">02   进入 IPC   ·   npu_ipc.py:123–130</text>
+<text x="32" y="455" font-size="16" font-weight="normal" fill="#244E79">run_npu_ipc_weight_transfer_transaction()</text>
+<text x="32" y="483" font-size="16" font-weight="normal" fill="#244E79">调用 make_weight_source(case, device)</text>
+<rect x="560" y="397" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="427" font-size="19" font-weight="bold" fill="#076050">Kimi-K3   ·   npu_ipc.py:146–155</text>
+<text x="576" y="455" font-size="16" font-weight="normal" fill="#254B46">启用 distinct_updates，准备两份权重</text>
+<text x="576" y="483" font-size="16" font-weight="normal" fill="#254B46">Qwen3.8 两轮使用同一份权重 A</text>
+<path d="M508 450L560 450" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,450 551,445 551,455" fill="#51877F"/>
+<path d="M262 364L262 397" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,397 257,388 267,388" fill="#3477B3"/>
+<rect x="16" y="536" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="566" font-size="19" font-weight="bold" fill="#123F70">02   选择权重源   ·   weight_source.py:1120</text>
+<text x="32" y="594" font-size="16" font-weight="normal" fill="#244E79">make_weight_source() 调用 case 指定的工厂</text>
+<text x="32" y="622" font-size="16" font-weight="normal" fill="#244E79">_qwen38_weight_source() → Qwen38WeightSource</text>
+<rect x="560" y="536" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="566" font-size="19" font-weight="bold" fill="#076050">其他入口   ·   case.py:96 / 259</text>
+<text x="576" y="594" font-size="16" font-weight="normal" fill="#254B46">Step5 调用 _step5_weight_source()</text>
+<text x="576" y="622" font-size="16" font-weight="normal" fill="#254B46">V4.1 调用 _deepseek_v41_weight_source()</text>
+<path d="M508 589L560 589" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,589 551,584 551,594" fill="#51877F"/>
+<path d="M262 503L262 536" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,536 257,527 267,527" fill="#3477B3"/>
+<rect x="16" y="675" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="705" font-size="19" font-weight="bold" fill="#123F70">02   读取配置   ·   weight_source.py:264–276</text>
+<text x="32" y="733" font-size="16" font-weight="normal" fill="#244E79">FixedRandomWeightSource.__init__()</text>
+<text x="32" y="761" font-size="16" font-weight="normal" fill="#244E79">AutoConfig.from_pretrained() → _apply_hf_overrides()</text>
+<rect x="560" y="675" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="705" font-size="19" font-weight="bold" fill="#076050">Qwen3.8   ·   case.py:211–215</text>
+<text x="576" y="733" font-size="16" font-weight="normal" fill="#254B46">只用 text_config 构造文本模型</text>
+<text x="576" y="761" font-size="16" font-weight="normal" fill="#254B46">推理服务保留完整架构和 MRoPE 配置</text>
+<path d="M508 728L560 728" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,728 551,723 551,733" fill="#51877F"/>
+<path d="M262 642L262 675" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,675 257,666 267,666" fill="#3477B3"/>
+<rect x="16" y="814" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="844" font-size="19" font-weight="bold" fill="#123F70">03   推导形状   ·   weight_source.py:278–290</text>
+<text x="32" y="872" font-size="16" font-weight="normal" fill="#244E79">AutoModelForCausalLM.from_config()</text>
+<text x="32" y="900" font-size="16" font-weight="normal" fill="#244E79">在 meta 设备枚举参数和 buffer，不分配权重</text>
+<rect x="560" y="814" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="844" font-size="19" font-weight="bold" fill="#076050">替代构造   ·   checkpoint_adapters.py:266 / 356</text>
+<text x="576" y="872" font-size="16" font-weight="normal" fill="#254B46">GLM 调用 build_glm53_flash_meta_model()</text>
+<text x="576" y="900" font-size="16" font-weight="normal" fill="#254B46">Kimi 调用 kimi_k3_parameter_shapes()</text>
+<path d="M508 867L560 867" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,867 551,862 551,872" fill="#51877F"/>
+<path d="M262 781L262 814" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,814 257,805 267,805" fill="#3477B3"/>
+<rect x="16" y="953" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="983" font-size="19" font-weight="bold" fill="#123F70">03   初始化固定值   ·   weight_source.py:291–293</text>
+<text x="32" y="1011" font-size="16" font-weight="normal" fill="#244E79">_fixed_buffer_values()</text>
+<text x="32" y="1039" font-size="16" font-weight="normal" fill="#244E79">按 checkpoint 名保存固定张量，供生成时查询</text>
+<rect x="560" y="953" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="983" font-size="19" font-weight="bold" fill="#076050">Qwen3.8 PLE   ·   weight_source.py:457</text>
+<text x="576" y="1011" font-size="16" font-weight="normal" fill="#254B46">_build_layer_multipliers() 生成哈希系数</text>
+<text x="576" y="1039" font-size="16" font-weight="normal" fill="#254B46">词表大小和偏移保持整数，不能随机采样</text>
+<path d="M508 1006L560 1006" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1006 551,1001 551,1011" fill="#51877F"/>
+<path d="M262 920L262 953" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,953 257,944 267,944" fill="#3477B3"/>
+<rect x="16" y="1092" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1122" font-size="19" font-weight="bold" fill="#123F70">04   转换参数名   ·   weight_source.py:295–311</text>
+<text x="32" y="1150" font-size="16" font-weight="normal" fill="#244E79">_checkpoint_name() → checkpoint_param_expander()</text>
+<text x="32" y="1178" font-size="16" font-weight="normal" fill="#244E79">_apply_name_map() → resize_expert_shape()</text>
+<rect x="560" y="1092" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1122" font-size="19" font-weight="bold" fill="#076050">专家展开   ·   checkpoint_adapters.py:227 / 255</text>
+<text x="576" y="1150" font-size="16" font-weight="normal" fill="#254B46">默认使用 expand_fused_expert_params()</text>
+<text x="576" y="1178" font-size="16" font-weight="normal" fill="#254B46">MiniMax 改用 expand_minimax_m3_params()</text>
+<path d="M508 1145L560 1145" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1145 551,1140 551,1150" fill="#51877F"/>
+<path d="M262 1059L262 1092" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1092 257,1083 267,1083" fill="#3477B3"/>
+<rect x="16" y="1231" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1261" font-size="19" font-weight="bold" fill="#123F70">04   确定发送顺序   ·   weight_source.py:312–334</text>
+<text x="32" y="1289" font-size="16" font-weight="normal" fill="#244E79">补入 buffer 和额外参数，执行整表适配</text>
+<text x="32" y="1317" font-size="16" font-weight="normal" fill="#244E79">按顺序建立 ParamMeta(name, dtype, shape)</text>
+<rect x="560" y="1231" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1261" font-size="19" font-weight="bold" fill="#076050">不同布局来源   ·   weight_source.py:662 / 1038</text>
+<text x="576" y="1289" font-size="16" font-weight="normal" fill="#254B46">V4.1 用 _dsv41_engram_table_shapes() 算行数</text>
+<text x="576" y="1317" font-size="16" font-weight="normal" fill="#254B46">Step5 用 _step5_meta_layout() 取模型布局</text>
+<path d="M508 1284L560 1284" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1284 551,1279 551,1289" fill="#51877F"/>
+<path d="M262 1198L262 1231" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1231 257,1222 267,1222" fill="#3477B3"/>
+<rect x="16" y="1370" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1400" font-size="19" font-weight="bold" fill="#123F70">05   触发写盘   ·   reference_check.py:262 / 134</text>
+<text x="32" y="1428" font-size="16" font-weight="normal" fill="#244E79">weight_transfer_servers() → reference_signature()</text>
+<text x="32" y="1456" font-size="16" font-weight="normal" fill="#244E79">缓存未命中时进入 fixed_startup_checkpoint()</text>
+<rect x="560" y="1370" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1400" font-size="19" font-weight="bold" fill="#076050">Qwen3.8   ·   weight_source.py:398–439</text>
+<text x="576" y="1428" font-size="16" font-weight="normal" fill="#254B46">write_checkpoint() 复制配置与 tokenizer</text>
+<text x="576" y="1456" font-size="16" font-weight="normal" fill="#254B46">_write_sharded_safetensors() 分片写入</text>
+<path d="M508 1423L560 1423" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1423 551,1418 551,1428" fill="#51877F"/>
+<path d="M262 1337L262 1370" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1370 257,1361 267,1361" fill="#3477B3"/>
+<rect x="16" y="1509" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1539" font-size="19" font-weight="bold" fill="#123F70">05   逐个生成   ·   weight_source.py:363–393</text>
+<text x="32" y="1567" font-size="16" font-weight="normal" fill="#244E79">iter_full() → __iter__() → _make_tensor()</text>
+<text x="32" y="1595" font-size="16" font-weight="normal" fill="#244E79">固定值按名取出，其余交给 _sampled_tensor()</text>
+<rect x="560" y="1509" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1539" font-size="19" font-weight="bold" fill="#076050">设备差异   ·   weight_source.py:1091–1099</text>
+<text x="576" y="1567" font-size="16" font-weight="normal" fill="#254B46">Step5 用 _cpu_tensors() 准备写盘数据</text>
+<text x="576" y="1595" font-size="16" font-weight="normal" fill="#254B46">在线发送才通过 iter_full() 搬到设备</text>
+<path d="M508 1562L560 1562" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1562 551,1557 551,1567" fill="#51877F"/>
+<path d="M262 1476L262 1509" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1509 257,1500 267,1500" fill="#3477B3"/>
+<rect x="16" y="1648" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1678" font-size="19" font-weight="bold" fill="#123F70">06   冷加载推理   ·   reference_check.py:134–188</text>
+<text x="32" y="1706" font-size="16" font-weight="normal" fill="#244E79">reference_signature() 取得参考 R(A)</text>
+<text x="32" y="1734" font-size="16" font-weight="normal" fill="#244E79">generation_signature() 记录文本和 token 概率信息</text>
+<rect x="560" y="1648" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1678" font-size="19" font-weight="bold" fill="#076050">Kimi-K3   ·   npu_ipc.py:146–157</text>
+<text x="576" y="1706" font-size="16" font-weight="normal" fill="#254B46">提前取 R(B)，再取 R(A)</text>
+<text x="576" y="1734" font-size="16" font-weight="normal" fill="#254B46">只有参考可区分，才能发现第二轮重放 A</text>
+<path d="M508 1701L560 1701" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1701 551,1696 551,1706" fill="#51877F"/>
+<path d="M262 1615L262 1648" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1648 257,1639 267,1639" fill="#3477B3"/>
+<rect x="16" y="1787" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1817" font-size="19" font-weight="bold" fill="#123F70">07   在线启动   ·   reference_check.py:276–305</text>
+<text x="32" y="1845" font-size="16" font-weight="normal" fill="#244E79">rlhf_server() 使用 dummy 权重启动</text>
+<text x="32" y="1873" font-size="16" font-weight="normal" fill="#244E79">generation_signature() 记录更新前结果</text>
+<rect x="560" y="1787" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1817" font-size="19" font-weight="bold" fill="#076050">Draft   ·   draft.py:137–224</text>
+<text x="576" y="1845" font-size="16" font-weight="normal" fill="#254B46">run_draft_weight_transfer() 保留主模型 T0</text>
+<text x="576" y="1873" font-size="16" font-weight="normal" fill="#254B46">以 D0 启动，另取 D1 冷加载参考</text>
+<path d="M508 1840L560 1840" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1840 551,1835 551,1845" fill="#51877F"/>
+<path d="M262 1754L262 1787" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1787 257,1778 267,1778" fill="#3477B3"/>
+<rect x="16" y="1926" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="1956" font-size="19" font-weight="bold" fill="#123F70">08   建立通信   ·   npu_ipc.py:165–190</text>
+<text x="32" y="1984" font-size="16" font-weight="normal" fill="#244E79">mp.spawn() 启动 _ipc_trainer_peer()</text>
+<text x="32" y="2012" font-size="16" font-weight="normal" fill="#244E79">dist.init_process_group() 建立训练进程组</text>
+<rect x="560" y="1926" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="1956" font-size="19" font-weight="bold" fill="#076050">IPC 对端   ·   npu_ipc.py:69–109</text>
+<text x="576" y="1984" font-size="16" font-weight="normal" fill="#254B46">对端也调用 make_weight_source()</text>
+<text x="576" y="2012" font-size="16" font-weight="normal" fill="#254B46">两端必须使用相同的布局和 seed 序列</text>
+<path d="M508 1979L560 1979" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,1979 551,1974 551,1984" fill="#51877F"/>
+<path d="M262 1893L262 1926" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,1926 257,1917 267,1917" fill="#3477B3"/>
+<rect x="16" y="2065" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="2095" font-size="19" font-weight="bold" fill="#123F70">09   每轮发送   ·   npu_ipc.py:192–208</text>
+<text x="32" y="2123" font-size="16" font-weight="normal" fill="#244E79">post_control() 暂停、休眠并先唤醒权重</text>
+<text x="32" y="2151" font-size="16" font-weight="normal" fill="#244E79">同步后 engine.send_weights() 重新生成并发送</text>
+<rect x="560" y="2065" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="2095" font-size="19" font-weight="bold" fill="#076050">Draft   ·   npu_ipc.py:253–258</text>
+<text x="576" y="2123" font-size="16" font-weight="normal" fill="#254B46">_send_draft_ipc_update() 只替换一个角色</text>
+<text x="576" y="2151" font-size="16" font-weight="normal" fill="#254B46">避免 level 2 休眠丢弃另一模型的权重</text>
+<path d="M508 2118L560 2118" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,2118 551,2113 551,2123" fill="#51877F"/>
+<path d="M262 2032L262 2065" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,2065 257,2056 267,2056" fill="#3477B3"/>
+<rect x="16" y="2204" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="2234" font-size="19" font-weight="bold" fill="#123F70">09   恢复推理   ·   npu_ipc.py:215–224</text>
+<text x="32" y="2262" font-size="16" font-weight="normal" fill="#244E79">empty_cache() → barrier() → 唤醒 KV Cache</text>
+<text x="32" y="2290" font-size="16" font-weight="normal" fill="#244E79">generation_signature() 记录本轮推理结果</text>
+<rect x="560" y="2204" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="2234" font-size="19" font-weight="bold" fill="#076050">HCCL   ·   hccl.py:98–107</text>
+<text x="576" y="2262" font-size="16" font-weight="normal" fill="#254B46">训练卡独立，发送前暂停，完成后恢复</text>
+<text x="576" y="2290" font-size="16" font-weight="normal" fill="#254B46">无需 IPC 的共卡显存交接</text>
+<path d="M508 2257L560 2257" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,2257 551,2252 551,2262" fill="#51877F"/>
+<path d="M262 2171L262 2204" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,2204 257,2195 267,2195" fill="#3477B3"/>
+<rect x="16" y="2343" width="492" height="106" rx="9" fill="#ECF4FF" stroke="#8DB6D9"/>
+<text x="32" y="2373" font-size="19" font-weight="bold" fill="#123F70">10   逐轮核对   ·   reference_check.py:309</text>
+<text x="32" y="2401" font-size="16" font-weight="normal" fill="#244E79">assert_weight_update_matches_reference()</text>
+<text x="32" y="2429" font-size="16" font-weight="normal" fill="#244E79">初始结果应区别于 R(A)，两轮均应匹配 R(A)</text>
+<rect x="560" y="2343" width="504" height="106" rx="9" fill="#EFF9F5" stroke="#95C9B7"/>
+<text x="576" y="2373" font-size="19" font-weight="bold" fill="#076050">DFlash   ·   reference_check.py:420</text>
+<text x="576" y="2401" font-size="16" font-weight="normal" fill="#254B46">snapshot_draft_context_projections()</text>
+<text x="576" y="2429" font-size="16" font-weight="normal" fill="#254B46">额外核对派生张量内容及在线存储地址</text>
+<path d="M508 2396L560 2396" stroke="#51877F" stroke-width="2" stroke-dasharray="6"/><polygon points="560,2396 551,2391 551,2401" fill="#51877F"/>
+<path d="M262 2310L262 2343" stroke="#3477B3" stroke-width="2" stroke-dasharray="0"/><polygon points="262,2343 257,2334 267,2334" fill="#3477B3"/>
+</svg>
