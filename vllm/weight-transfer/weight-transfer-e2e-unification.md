@@ -49,6 +49,8 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 **权重源先列出要生成的权重。** [Qwen38WeightSource](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L454-L479) 继承 [公共构造流程](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L264-L334)，只重写 PLE 常量初始化。第 04 步结束时，ParamMeta 已列出每个张量的名称、类型和形状，特殊 Buffer 已就绪。第 05 步按清单生成权重并写盘，供参考服务正常加载。第 09 步用同一套规则重新生成并发送权重，最后比对两条路径的推理结果。
 
+长图保留第一阶段基线。第二阶段 [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已将图中第 01 步的 Qwen 包装函数替换为直接调用 `pytest_model_cases()`，见[入口改动](#第二阶段统一测试入口)。
+
 图中深蓝色横条标明五个阶段及其产物。沿左侧读调用顺序，向右看模型和后端差异。编号 01–10 与下方的模型差异表对应。
 
 [查看高清长图](assets/e2e/qwen38-call-flow.png) · [矢量图](assets/e2e/qwen38-call-flow.svg) · [编辑 draw.io 源文件](assets/e2e/qwen38-call-flow.drawio) · [按步骤查模型差异](#模型差异)
@@ -163,7 +165,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 | 阶段 | 要解决的问题 | 设计基线上的进度 |
 | --- | --- | --- |
 | [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已提交 |
-| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | 旧版有实现，已从第一阶段撤出 |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已提交，双版本收集与调用对比通过 |
 | [三、统一权重生成流程](#第三阶段统一权重生成流程) | 不同模型如何共用生成和写盘逻辑？ | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿待对齐 |
 | [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些准备工作可以少做一次？ | 待实施 |
 | [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 如何发现某一轮仍在使用旧权重？ | 待实施 |
@@ -182,9 +184,9 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 第二阶段：统一测试入口
 
-**现状**　`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
+**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 基于上游 main `bfb72e00a` 单独提交，仅修改 8 个 Target 入口和公共参数函数。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
 
-**优化方案**　删除模型专用包装函数和隐式开关。由 `pytest_model_cases()` 接收四个参数，一次展开一组有效组合。IPC 和 HCCL 在各自文件中绑定执行器。以 Qwen3.5 IPC 为例，分两次声明可避免意外增加 packed + direct。
+**优化方案**　删除 Qwen 包装函数和隐式开关。由 `pytest_model_cases()` 接收四个参数，一次展开一组有效组合。IPC 和 HCCL 在各自文件中绑定执行器。MiniMax 两个测试函数合并为参数化用例，DeepSeek 将重载模式从外层装饰器移入同一组参数。以 Qwen3.5 IPC 为例，分两次声明可避免意外增加 packed + direct。
 
 ```python
 # IPC 入口。HCCL 在自身文件中列出组合。
@@ -200,11 +202,22 @@ cases = [
 ]
 ```
 
-**代码位置**　[case.py 的参数展开逻辑](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L657-L704) 和各后端的测试入口。
+**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/common/rlhf/weight_transfer/case.py#L599-L625) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29)
 
 **预期收益**　新增模型只需声明有效组合，测试 ID、模型标记和跳过原因由公共函数生成。
 
-**验收标准**　逐节点对比 ID、标记、跳过原因、CI 筛选结果和执行器实参。保留 Kimi 的 `distinct_updates`、GLM 未指定重载时的默认行为和模型独立限制。
+**验收标准**　逐项比较实际调用和跳过原因，核对节点名称变化。保留 Kimi 的 `distinct_updates=True` 和 GLM 的默认重载。HCCL 要求显式重载模式。
+
+**验证结果**　对比 `bfb72e00a` 与 `200970245`。在 Ascend 容器中使用 Python 3.12.13、Transformers 5.19.0，运行 `python -m pytest -p entry_probe --collect-only -q tests/e2e/pull_request/two_card/rlhf/weight_transfer`。临时插件截获测试函数传给执行器的参数，补齐默认值，记录模型标记和跳过原因。常规收集去掉 `-p entry_probe`。
+
+| vLLM 配套 | 改造前 / 后 | 对比结果 |
+| --- | --- | --- |
+| main 配套 `f990bbe30` | 29 / 29 | 17 个 Target 调用一致，12 个 Draft 节点及标记一致，11 项标记跳过 |
+| v0.35.0 | 29 / 29 | 与 main 配套的对比结果相同 |
+
+4 个节点名称变化。Kimi、Step5 增加 layerwise 后缀，MiniMax 两个节点改用参数化 ID。按文件调度的路径不变，按旧节点全名筛选时需要更新。此处仅验证收集和调用，未运行 NPU 权重传输或推理。改动文件通过 Ruff、编译和差异检查，Windows 全量格式检查受工具和路径问题影响未通过。
+
+**合入顺序**　#27814 与创建时的 main 无冲突。与第一阶段 `53f221fd7` 试合并时，`case.py` 和 `test_glm_ipc.py` 有冲突。第一阶段合入后保留其 GLM 声明，套用第二阶段的四参数入口，再复核矩阵。第三阶段草稿只迁移权重源相关改动。
 
 ## 第三阶段：统一权重生成流程
 
@@ -756,3 +769,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 在长图上方提供从 draw.io 提取的完整流程表，无需访问图片服务器。 | 53f221fd7 |
 | 2026-12-22 | 模型差异按长图五阶段、18 个调用节点排列，移除派生状态独立章节。 | 53f221fd7 |
 | 2026-12-23 | 将重构方案按五个阶段重排，分别列出代码位置、收益与验收标准，区分流程精简和校验增强。 | 53f221fd7 |
+| 2026-12-23 | 关联第二阶段草稿 [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814)，记录入口实现、双版本对比、节点名称变化和 GLM 合并注意事项。 | 200970245 |
