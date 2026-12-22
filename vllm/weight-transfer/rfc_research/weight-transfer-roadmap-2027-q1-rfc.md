@@ -1,5 +1,7 @@
 # [RFC]: Weight Transfer Roadmap Q1 2027
 
+[English](weight-transfer-roadmap-2027-q1-rfc.md) | [简体中文](weight-transfer-roadmap-2027-q1-rfc.zh-CN.md)
+
 > **Draft for discussion.** Planning window: January–March 2027. Source status checked on December 22, 2026. This document proposes quarterly priorities; it does not announce support or assign unconfirmed owners.
 >
 > Following the tracking structure of the [Q4 2026 RL roadmap #19613](https://github.com/vllm-project/vllm-ascend/issues/19613), this RFC defines nine Weight Transfer workstreams for Q1: Direct Reload, reusable E2E tests, sharded RDT, M2N, LoadPlan, multi-source broadcast, draft-model updates, Weight Checker, and LoRA updates. Detailed designs remain in their corresponding RFCs.
@@ -179,3 +181,4 @@ CC: maintainers and contributors for Weight Transfer, RL, model loading, NPU run
 | --- | --- | --- |
 | Initial draft | 2026-12-22 | Consolidated #22836 and #27539 into a Q1 roadmap; mapped T1–T9, refreshed key source statuses, and added proposed milestones and acceptance gates. No upstream issue has been published by this task. |
 | Scope correction | 2026-12-22 | Reorganized the draft into the nine user-specified workstreams, in the requested order. Split sharded RDT/M2N and draft updates/Weight Checker; made LoadPlan and multi-source broadcast independent items without inventing issue numbers. Moved recovery into shared acceptance requirements and removed unconfirmed priorities/monthly schedules. |
+| Chinese translation | 2026-12-22 | Added a complete Chinese translation of the nine-workstream draft at `3f78074` and cross-linked both languages; work scope and acceptance criteria are unchanged. |
