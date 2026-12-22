@@ -90,7 +90,7 @@ Tracking: [#27539 — Reusable model coverage](https://github.com/vllm-project/v
 
 Continue the existing [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) and [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) series.
 
-Add a model primarily requires a model/weight-source description and scenario selection. Demonstrate unchanged collection and payload behavior, with representative NPU regressions for refactored paths.
+Adding a model should primarily require a model/weight-source description and scenario selection. Demonstrate unchanged collection and payload behavior, with representative NPU regressions for refactored paths.
 
 ### 8. Extend Weight Checker coverage
 
@@ -117,12 +117,12 @@ Add a runnable RL recipe and model E2E coverage with distinguishable adapter ver
 | No. | task                      | Tracking | Main deliverable |
 | --- |---------------------------| --- | --- |
 | 1 | Direct Reload             | [#22836](https://github.com/vllm-project/vllm-ascend/issues/22836) | Accepted model/runtime/transport configurations |
-| 2 | E2E refactoring and reuse | [#27539](https://github.com/vllm-project/vllm-ascend/issues/27539) | Reusable model metadata, payload preparation, and verification |
+| 2 | Draft-model updates       | [#25794](https://github.com/vllm-project/vllm-ascend/issues/25794) | Independent target/draft synchronization and model validation |
 | 3 | sharded RDT / HIXL        | [#26950](https://github.com/vllm-project/vllm-ascend/issues/26950) | Receiver-driven sharded updates and measured comparison |
 | 4 | HCCL M2N                  | [#25611](https://github.com/vllm-project/vllm-ascend/issues/25611) | Sharding-aware M-to-N redistribution |
 | 5 | LoadPlan                  | No dedicated Ascend issue yet | Shared planned loading across the applicable backends |
 | 6 | Multi-source broadcast    | No dedicated Ascend issue yet; [PR #20419](https://github.com/vllm-project/vllm-ascend/pull/20419) is an implementation reference | Ownership-based broadcast from multiple training ranks |
-| 7 | Draft-model updates       | [#25794](https://github.com/vllm-project/vllm-ascend/issues/25794) | Independent target/draft synchronization and model validation |
+| 7 | E2E refactoring and reuse | [#27539](https://github.com/vllm-project/vllm-ascend/issues/27539) | Reusable model metadata, payload preparation, and verification |
 | 8 | Weight Checker            | Merged baseline [#18500](https://github.com/vllm-project/vllm-ascend/pull/18500); upstream follow-ups above | Scope selection, round reset, and distributed verification |
 | 9 | LoRA updates              | [#25798](https://github.com/vllm-project/vllm-ascend/issues/25798) | In-memory adapter updates and cache-correct inference |
 
@@ -134,11 +134,17 @@ Add a runnable RL recipe and model E2E coverage with distinguishable adapter ver
 - Draft synchronization and Weight Checker have separate deliverables. Their combined tests follow the availability of target/draft scope selection. LoRA update integration depends on the selected upstream adapter API.
 - Assign owners, exact models/topologies, and monthly milestones during RFC discussion. At the Q1 close, publish accepted configurations, unresolved dependencies, and explicit Q2 carryover. The numbering above does not assign priority or a serial implementation order.
 
+## Common acceptance criteria
+
+Each feature PR must report local model validation on its latest commit, including both repository revisions, hardware, model, topology, commands, and results. Cover the supported IPC/HCCL and packed/unpacked combinations; M2N and RDT require their own backend validation. Compare distinct updates against independent cold-load references. Document unsupported combinations and their reasons; untested cases remain gaps. Incomplete updates must keep inference paused until a verified full repair or restart. Rerun affected validation after relevant production changes.
+
 ## Feedback and tracking
 
 CC: maintainers and contributors for Weight Transfer, RL, model loading, NPU runtime, ACLGraph, quantization, speculative decoding, LoRA, and CI. Specific owners are to be confirmed during discussion.
 
 ## Source-status and revision notes
+
+Status checked: **2026-12-22**.
 
 - The source inventory found two directly relevant Weight Transfer RFCs authored by Liccol in `vllm-project/vllm-ascend`: #22836 and #27539. Related RFCs above retain their original authors and scopes.
 - At the snapshot date, #26932 is open and ready for review; #27263 is open draft. The wording in #27539 describing both as drafts predates that status change. #20419, #23467, and upstream #68065 remain open drafts; upstream #65235 and #71384 are merged. These are source-status checks, not fresh model validation.
@@ -148,3 +154,4 @@ CC: maintainers and contributors for Weight Transfer, RL, model loading, NPU run
 | --- | --- | --- |
 | Initial draft | 2026-12-22 | Consolidated #22836 and #27539 into a Q1 roadmap; mapped T1–T9, refreshed key source statuses, and added proposed milestones and acceptance gates. No upstream issue has been published by this task. |
 | Scope correction | 2026-12-22 | Reorganized the draft into the nine user-specified workstreams, in the requested order. Split sharded RDT/M2N and draft updates/Weight Checker; made LoadPlan and multi-source broadcast independent items without inventing issue numbers. Moved recovery into shared acceptance requirements and removed unconfirmed priorities/monthly schedules. |
+| Review follow-up | 2026-12-22 | Added concise common acceptance criteria, aligned summary rows 2/7 with the reordered sections, corrected the E2E wording, and made the status snapshot date explicit. Synchronized the Chinese translation with the revised English draft. |

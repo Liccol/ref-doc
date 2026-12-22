@@ -4,9 +4,9 @@
 
 > **讨论草稿。** 计划周期为 2027 年 1—3 月。资料状态核对日期为 2026 年 12 月 22 日。本文提出季度工作方向，不代表宣布支持，也不分配未经确认的负责人。
 >
-> 参考 [2026 年 Q4 RL 路线图 #19613](https://github.com/vllm-project/vllm-ascend/issues/19613) 的跟踪结构，本 RFC 将 Q1 权重更新工作划分为九项：Direct Reload、可复用 E2E 测试、sharded RDT、M2N、LoadPlan、多来源广播、草稿模型更新、Weight Checker 和 LoRA 更新。详细设计继续保留在各项对应的 RFC 中。
+> 参考 [2026 年 Q4 RL 路线图 #19613](https://github.com/vllm-project/vllm-ascend/issues/19613) 的跟踪结构，本 RFC 将 Q1 权重更新工作划分为九项：Direct Reload、草稿模型更新、sharded RDT、M2N、LoadPlan、多来源广播、可复用 E2E 测试、Weight Checker 和 LoRA 更新。详细设计继续保留在各项对应的 RFC 中。
 >
-> 本文译自英文稿的[九项工作修订版 `3f78074`](https://github.com/Liccol/ref-doc/commit/3f78074a3eb4e532321361d1c5392d55e4d03543)，保留原文的资料快照和支持边界。
+> 本文按[英文稿](weight-transfer-roadmap-2027-q1-rfc.md)同步维护，保留相同的工作范围、验收要求和资料状态快照。
 
 ## 背景与动机
 
@@ -38,17 +38,15 @@ Q1 工作面向三个需求：支持更多更新流程，通过适合的传输�
 
 **Q1 交付：** 形成通过验收的 Direct Reload 配置，提供独立冷加载对照、多轮不同权重更新，以及适用时的存储保持和原图复用证据。
 
-### 2. 重构 E2E 测试，增强复用能力
+### 2. 支持草稿模型权重更新
 
-跟踪：[#27539 — 可复用的模型覆盖](https://github.com/vllm-project/vllm-ascend/issues/27539)。
+跟踪：[#25794 — 草稿模型权重更新支持](https://github.com/vllm-project/vllm-ascend/issues/25794)。
 
-- 分离模型描述、有序元数据、合成权重载荷生成、checkpoint 准备和场景选择。复用公共行为，同时保留模型专属的布局、buffer 和设备放置方式。
-- 对语义一致的参考结果生成和更新验证步骤进行复用。保留不同传输方式在 sleep/wake、rank 协调、超时和资源清理方面的要求。
-- 明确不同权重更新检测、旧权重恢复、重复性、draft 隔离和图检查的目的。重构过程中保持已有覆盖；更新序列变更与 CI 扩展分别审查。
+- 面向选定的 MTP/EAGLE3/DFlash/DSpark 配置，补齐 HCCL/IPC 的 target/draft 会话选择、更新生命周期和清理。
+- 处理共享 embedding/LM head、多批次更新完整性、draft 派生状态，以及 level-2 sleep 前后仅更新 target 的行为。在支持时，单独验证 target/draft 配套的磁盘 reload。
+- 覆盖仅更新 target、仅更新 draft 和交替更新。固定 target 时执行 `D0 -> D1 -> D0`，检查 draft tensor/提议结果、各 rank 状态，以及原图引用存储的保持情况。
 
-继续推进现有的 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 和 [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 系列。
-
-**Q1 交付：** 新增模型主要通过补充模型/权重源描述和选择场景完成。证明测试收集及载荷行为保持一致，并对重构路径开展有代表性的 NPU 回归。
+**Q1 交付：** 明确草稿模型/传输/打包组合矩阵，并提供真实推理证据。仅检查最终 target token，不能证明 draft 已更新。Weight Checker 接入由第 8 项独立跟踪。
 
 ### 3. 通过 HIXL 支持 sharded RDT
 
@@ -90,15 +88,17 @@ Q1 工作面向三个需求：支持更多更新流程，通过适合的传输�
 
 **Q1 交付：** 多 trainer 模型测试使用可区分的载荷，验证更新后推理正确，同时保留单来源回归。本项扩展普通广播，M2N 分片重分布仍由第 4 项负责。
 
-### 7. 支持草稿模型权重更新
+### 7. 重构 E2E 测试，增强复用能力
 
-跟踪：[#25794 — 草稿模型权重更新支持](https://github.com/vllm-project/vllm-ascend/issues/25794)。
+跟踪：[#27539 — 可复用的模型覆盖](https://github.com/vllm-project/vllm-ascend/issues/27539)。
 
-- 面向选定的 MTP/EAGLE3/DFlash/DSpark 配置，补齐 HCCL/IPC 的 target/draft 会话选择、更新生命周期和清理。
-- 处理共享 embedding/LM head、多批次更新完整性、draft 派生状态，以及 level-2 sleep 前后仅更新 target 的行为。在支持时，单独验证 target/draft 配套的磁盘 reload。
-- 覆盖仅更新 target、仅更新 draft 和交替更新。固定 target 时执行 `D0 -> D1 -> D0`，检查 draft tensor/提议结果、各 rank 状态，以及原图引用存储的保持情况。
+- 分离模型描述、有序元数据、合成权重载荷生成、checkpoint 准备和场景选择。复用公共行为，同时保留模型专属的布局、buffer 和设备放置方式。
+- 对语义一致的参考结果生成和更新验证步骤进行复用。保留不同传输方式在 sleep/wake、rank 协调、超时和资源清理方面的要求。
+- 明确不同权重更新检测、旧权重恢复、重复性、draft 隔离和图检查的目的。重构过程中保持已有覆盖；更新序列变更与 CI 扩展分别审查。
 
-**Q1 交付：** 明确草稿模型/传输/打包组合矩阵，并提供真实推理证据。仅检查最终 target token，不能证明 draft 已更新。Weight Checker 接入由第 8 项独立跟踪。
+继续推进现有的 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 和 [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 系列。
+
+**Q1 交付：** 新增模型主要通过补充模型/权重源描述和选择场景完成。证明测试收集及载荷行为保持一致，并对重构路径开展有代表性的 NPU 回归。
 
 ### 8. 扩展 Weight Checker 覆盖
 
@@ -125,12 +125,12 @@ Q1 工作面向三个需求：支持更多更新流程，通过适合的传输�
 | 编号 | Q1 工作项 | 跟踪 | 主要交付 |
 | --- | --- | --- | --- |
 | 1 | Direct Reload | [#22836](https://github.com/vllm-project/vllm-ascend/issues/22836) | 通过验收的模型/运行时/传输配置 |
-| 2 | E2E 重构与复用 | [#27539](https://github.com/vllm-project/vllm-ascend/issues/27539) | 可复用的模型元数据、载荷准备和验证 |
+| 2 | 草稿模型更新 | [#25794](https://github.com/vllm-project/vllm-ascend/issues/25794) | target/draft 独立同步及模型验证 |
 | 3 | sharded RDT / HIXL | [#26950](https://github.com/vllm-project/vllm-ascend/issues/26950) | 接收端驱动的分片更新及实测对比 |
 | 4 | HCCL M2N | [#25611](https://github.com/vllm-project/vllm-ascend/issues/25611) | 分片感知的 M-to-N 重分布 |
 | 5 | LoadPlan | 暂无独立 Ascend issue | 适用后端的公共计划加载 |
 | 6 | 多来源广播 | 暂无独立 Ascend issue；[PR #20419](https://github.com/vllm-project/vllm-ascend/pull/20419) 为实现参考 | 基于 ownership 的多训练 rank 广播 |
-| 7 | 草稿模型更新 | [#25794](https://github.com/vllm-project/vllm-ascend/issues/25794) | target/draft 独立同步及模型验证 |
+| 7 | E2E 重构与复用 | [#27539](https://github.com/vllm-project/vllm-ascend/issues/27539) | 可复用的模型元数据、载荷准备和验证 |
 | 8 | Weight Checker | 已合入基础 [#18500](https://github.com/vllm-project/vllm-ascend/pull/18500)；后续上游工作见前文 | 范围选择、每轮重置和分布式校验 |
 | 9 | LoRA 更新 | [#25798](https://github.com/vllm-project/vllm-ascend/issues/25798) | 内存 adapter 更新及缓存正确的推理 |
 
@@ -142,38 +142,17 @@ Q1 工作面向三个需求：支持更多更新流程，通过适合的传输�
 - 草稿同步和 Weight Checker 分别交付；两者的联合测试依赖 target/draft 校验范围选择能力。LoRA 更新接入依赖选定的上游 adapter API。
 - 在 RFC 讨论中确定负责人、具体模型/拓扑和月度里程碑。Q1 结束时公布通过验收的配置、尚未解决的依赖，以及明确转入 Q2 的事项。上文编号不代表优先级，也不代表串行实施顺序。
 
-## 验证与验收
+## 公共验收要求
 
-每项能力变更都应公布实际测试的 Ascend commit、配套 vLLM commit/tag、硬件、模型/checkpoint 来源、精度、拓扑、reload/graph 设置、命令和结果。区分本地 NPU 实测、CPU/mock 测试、作者报告和 CI。
-
-- **正确性：** 为不同载荷准备独立冷启动参考，检查相关运行时 tensor 和后续推理，包括更新后的缓存失效/版本行为。使用 `A -> B` 检测陈旧更新，使用 `A -> B -> A` 验证恢复；验证重复性时保留重复 A 的场景。为选定算子明确数值容差。
-- **图与 sleep：** 声明支持原图复用时，提供对应证据并检查保留的运行时地址；sleep 各级别分别报告。磁盘 reload 用于定位模型转换问题，不能代替传输验收。
-- **失败与时序：** 按适用范围覆盖部分传输、finalize 失败、rank 退出、响应丢失和 buffer 复用。确认旧写入操作不会与修复性更新竞争。说明有界清理方式或必须重启的边界。
-- **性能与资源：** 使用相同硬件、软件、模型、拓扑和负载进行比较。初始化/首次更新成本与稳态成本分别报告，同时记录端到端更新和暂停时间、设备/主机或已注册内存的峰值，以及 direct/staged/fallback 数据量。记录重复次数和波动；默认行为变更前，根据测量结果确定阈值。
-- **CI 成本：** 保留规模较小、便于诊断的 PR 门禁测试子集，以及更广的定期模型覆盖。只有载荷、模型、执行设置和软件一致时，才复用已验证的 fixture。被禁用的组合需关联负责人和 issue；恢复覆盖应以证据为依据，并单独决定。
-
-涉及 Weight Transfer 行为变更的 PR，合入前必须在简介或评论中提供：使用最新分支代码，在本地对该能力支持的 IPC/HCCL 及 packed/unpacked 组合完成模型测试的记录。明确真正的能力限制及原因，未测组合仍属于缺口。相关生产代码变化后，补跑受影响的验证。M2N/RDT 还需要各自后端的独立验收。
-
-事务与恢复要求落实在受影响的各项工作中：不完整权重不能用于服务请求；所有必需 worker 必须完成预期版本；恢复时必须先停止或重启旧写入方，再进行完整修复性更新。遵循已有的[事务契约 #16322](https://github.com/vllm-project/vllm-ascend/issues/16322) 和[失败跟踪 #22140](https://github.com/vllm-project/vllm-ascend/issues/22140)。自动回滚和 bucket 级断点续传不在本文拟议保证范围内。
-
-## 需要讨论确认的事项
-
-1. 确认首批 BF16 模型/拓扑矩阵，以及 Q1 哪些配置需要完成全模型验收。
-2. 为 LoadPlan 和多来源广播建立独立跟踪 issue，并确认上游接口依赖。
-3. 确定首个 M2N 拓扑和 HIXL 部署，分别落实负责人和验收记录。
-4. 确定各工作流负责人、硬件资源、PR 门禁与定期测试预算，以及性能标准。
-
-九项工作的职责归属和验收分别维护。代码复用应基于相同职责和行为，传输特有的时序和模型专属状态保持明确。
+每个特性 PR 必须提供最新提交的本地模型验证记录，包含两个仓库的版本、硬件、模型、拓扑、命令和结果。覆盖受支持的 IPC/HCCL 及 packed/unpacked 组合；M2N 和 RDT 需要各自后端的独立验证。将不同权重更新后的结果与独立冷加载参考进行比较。明确不支持的组合及原因，未测组合仍属于缺口。更新不完整时，必须保持推理暂停，直到通过完整修复性更新或重启完成恢复并验证。相关生产代码变化后，补跑受影响的验证。
 
 ## 反馈与跟踪
-
-建议反馈期为 issue 发布后的两周，不从本草稿准备日期起算。第一周确认范围和依赖；第二周确认负责人、验证资源和里程碑。
-
-每月检查进展。只有同时关联实现和验收证据，才能将工作标记为完成。更新已有子 RFC，避免重复维护详细设计或过时的 PR 清单。未完成事项转入 Q2 时，需写明原因和下一步行动。
 
 CC：Weight Transfer、RL、模型加载、NPU 运行时、ACLGraph、量化、投机解码、LoRA 和 CI 的维护者及贡献者。具体负责人在讨论中确认。
 
 ## 资料状态与修订记录
+
+资料状态核对日期：**2026-12-22**。
 
 - 资料检索确认，Liccol 在 `vllm-project/vllm-ascend` 中撰写的两篇直接相关 Weight Transfer RFC 为 #22836 和 #27539。文中其他关联 RFC 保留各自原作者和工作范围。
 - 在资料快照日期，#26932 为 open、已就绪待评审；#27263 为 open draft。#27539 中“两者均为 draft”的描述早于该状态变化。#20419、#23467 和上游 #68065 仍为 open draft；上游 #65235、#71384 已合入。这些是资料状态核对，不代表重新完成了模型验证。
@@ -184,3 +163,4 @@ CC：Weight Transfer、RL、模型加载、NPU 运行时、ACLGraph、量化、�
 | 英文初稿 | 2026-12-22 | 将 #22836、#27539 整合为 Q1 路线图，映射早期 T1–T9，核对关键资料状态，并增加建议里程碑和验收要求。本任务未发布上游 issue。 |
 | 范围修订 | 2026-12-22 | 按用户明确的九项工作及顺序重新组织。拆开 sharded RDT/M2N、草稿更新/Weight Checker；LoadPlan 和多来源广播独立成项，未编造 issue 编号。恢复要求归入公共验收，移除未确认的优先级和月度排期。 |
 | 中文翻译 | 2026-12-22 | 基于英文稿 `3f78074` 增加完整中文译稿，保留九项工作、交付、依赖、验收和资料状态；建立中英文互链。 |
+| 审阅补充 | 2026-12-22 | 补充精简公共验收，按调整后的章节顺序统一汇总表第 2/7 项，修正英文 E2E 表述并明确状态快照日期。中文同步最新英文的章节顺序和精简内容。 |

@@ -1,6 +1,6 @@
 # 权重更新 RFC 调研
 
-- Weight Transfer Roadmap Q1 2027 RFC 草稿（[英文](weight-transfer-roadmap-2027-q1-rfc.md) | [中文](weight-transfer-roadmap-2027-q1-rfc.zh-CN.md)）：按 Direct Reload、E2E 复用、sharded RDT、M2N、LoadPlan、多来源广播、草稿更新、Weight Checker、LoRA 更新九项工作拆分，列明依赖、交付和验收要求。
+- Weight Transfer Roadmap Q1 2027 RFC 草稿（[英文](weight-transfer-roadmap-2027-q1-rfc.md) | [中文](weight-transfer-roadmap-2027-q1-rfc.zh-CN.md)）：按 Direct Reload、草稿更新、sharded RDT、M2N、LoadPlan、多来源广播、E2E 复用、Weight Checker、LoRA 更新九项工作拆分，列明依赖、交付和验收要求。
 - [短期任务清单（2026-12-05）](vLLM-Ascend权重更新短期任务清单-20261205.md)：本轮确认的 9 项工作、短期交付、相关 PR / Issue、推进依赖与验收要求，作为近期认领入口。
 - [领域工作拆分表](vLLM-Ascend权重更新工作拆分表-20261203.md)：完整领域范围与已有工作。
 - [领域任务拆解](vLLM-Ascend权重更新任务拆解-20261203.md)：各领域子任务、依赖和验收。
