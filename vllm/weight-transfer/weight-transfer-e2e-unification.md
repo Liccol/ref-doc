@@ -6,6 +6,12 @@
 
 ## 整改进度
 
+### 2026-12-22 第一阶段最终补测（53f221fd7）
+
+GLM-5.3 Flash 的 e_score_correction_bias 沿用公共持久化 buffer 枚举，修正 metadata 属性说明，保留 self.metadata。相对 77df0e818，两个配套版本的 132 个张量按名称对照，形状、dtype、CPU 内容摘要均一致。bias 从第 119 位移动至第 132 位，其余相对顺序不变。
+
+190 A3 上 vLLM 99330f377 与 v0.35.0 分别通过 202 和 198 项 UT，tag 另跳过 4 项。两版各收集 29 项，节点 ID 未变。每版各通过 5 项双卡 pytest（IPC GLM-5.1、GLM-5.3 Flash、Kimi-K3、DeepSeek V4.1 direct，HCCL Qwen3.5 direct）和 3 项独立调用（GLM-5.3 Flash IPC unpacked A/B、Qwen3.5 IPC packed A/B、HCCL packed direct A/B/A）。未修改 packed 跳过标记。未跑 Step5 A5 和完整矩阵。命令见 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932)，本地归档 190-26932-53f221fd7.tar.gz。
+
 ### 2026-12-22 第一阶段收窄范围
 
 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 基于 ca3ae26a3，仅保留 GLM-5.3 Flash 迁移与构造解耦（58d9ee3a9）、ParamMeta 复用并删除中间 TensorSpec（77df0e818）。恢复上游参数化、后端入口及节点 ID。下文涉及参数化改造及 1de9093fb 的实机数据为历史记录，第三阶段分支尚未同步。
@@ -439,3 +445,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-21 | 第一阶段双配套补测，记录 GLM A/B 和 Step5 基线对照。 | 1de9093fb |
 | 2026-12-21 | 补充第 6 节，调研上游传输、重载、推理断言与版本差异，给出第一阶段建议。 | 1de9093fb |
 | 2026-12-22 | 收窄第一阶段，更新双版本 UT 和收集结果。 | 77df0e818 |
+| 2026-12-22 | 移除 GLM bias 重注册，记录布局对照和双版本实机验证。 | 53f221fd7 |
