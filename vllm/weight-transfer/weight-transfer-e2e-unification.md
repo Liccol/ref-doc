@@ -4,7 +4,7 @@
 
 **设计基线**　2026-12-22，[#26932 当前提交 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer)，关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。本次仅重构 E2E，保持生产接口、测试覆盖和跳过策略不变。
 
-[用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [派生参数与派生状态](#派生参数与派生状态) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
+[用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
 
 ## 用例与覆盖
 
@@ -111,59 +111,50 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 模型差异
 
-按长图从上往下查。左列给出公共入口，中间列出需要适配的模型，右列说明重构边界。
+以下五个阶段与长图一一对应。同一编号下的多行表示该步骤内的不同调用。
 
-### 01–05　从用例收集到权重生成
+### 一、用例收集与执行
 
-| 步骤与方法 | 模型差异 | 统一方式 |
+| 步骤与方法 | 模型或后端差异 | 统一方式 |
 | --- | --- | --- |
-| **01 收集用例**<br>`pytest_model_cases()` | Qwen3.5 分 IPC、HCCL，packed 只配 layerwise。Qwen3.8 只跑 IPC unpacked layerwise。Step5 的 TP2 用例在 Ascend 950 验证 | 共用参数展开，各后端显式声明有效组合，保留 ID 和跳过原因 |
-| **02 获取配置**<br>`make_weight_source()`<br>`_apply_hf_overrides()` | GLM-5.1 缩层、缩专家。Qwen3.5/3.8 取 text_config，3.8 缩减 PLE。[V4.1 六层用例](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L268-L334) 在第 1 号层保留缩小的 Engram | 缩模写在 case。共用配置和 tokenizer 准备，V4.1 额外读取索引与分片头 |
-| **03 推导布局**<br>`FixedRandomWeightSource.__init__()` | GLM-5.3 Flash 在 Transformers 5.19 缺少自动映射，用 [build_glm53_flash_meta_model()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L266-L294) 构造骨干和 lm_head。Kimi-K3 用 [kimi_k3_parameter_shapes()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L295-L374) 推导 KDA、MLA、MoE 形状 | 默认走 HF。缺映射时替换构造函数，能直接给出形状时跳过模型构造。GLM-5.1 沿用默认路径 |
-| **03 专用布局**<br>`_read_layout()`<br>`_step5_meta_layout()` | [V4.1](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L934-L998) 筛选缩减层，从量化存储还原运行布局并计算 Engram 行数。[Step5](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1038-L1112) 在独立进程用官方代码构造模型，从 state_dict 取布局 | 保留布局来源和进程隔离，输出有序 ParamMeta。已有 checkpoint 名称的布局跳过 HF 展开 |
-| **04 对齐参数**<br>`_checkpoint_name()`<br>`_apply_name_map()` | Qwen 添加语言模型前缀。GLM Flash 拆 KDA conv1d 的 q/k/v 并映射 HC 名称。[MiniMax M3/M3.1](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L213-L264) 拆 dense 和共享专家的 gate/up | 共用前缀、专家展开和重命名顺序。MiniMax 仅覆盖特殊拆分并检查维度整除，GLM bias 走持久化 buffer 收集 |
-| **04 补充或改写整表**<br>`extra_param_builder`<br>`checkpoint_parameter_adapter` | [V4 Vision](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L163-L212) 补视觉参数。[EAGLE3、DFlash](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L87-L117) 省略共享参数，EAGLE3 扩大首层输入。[MTP、DSpark](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L118-L162) 把首层映射到 mtp.0，补投影及预测头 | 追加字段与整表改写分开。共享非空及重名检查，避免重复追加文本路由 buffer |
-| **05 生成与写盘**<br>`_make_tensor()`<br>`write_checkpoint()` | [Qwen3.8](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L454-L492) 用 `_fixed_buffer_values()` 提供 PLE 哈希常量并分片写盘。V4.1 保留 CPU 采样、attn_sink 和整数路由规则。Step5 保留 ssmax_s 精度与常量，在线才搬到 NPU | 共用有序遍历、确定性采样和分片工具。固定值按名复制，写盘与在线发送各自选择设备 |
+| **01 收集测试用例**<br>`pytest_model_cases()` | Qwen3.5 分 IPC、HCCL，packed 只配 layerwise。Qwen3.8 只跑 IPC unpacked layerwise。Step5 的 TP2 用例在 Ascend 950 验证 | 共用参数展开，各后端显式声明有效组合，保留 ID 和跳过原因 |
+| **01 执行测试用例**<br>`test_npu_ipc_weight_transfer_transaction()` | Qwen3.8 通过 QWEN38_CASE 传入缩模配置和专用工厂。 | 入口只传参，权重源由执行器创建。 |
+| **01 启动 IPC 权重更新测试**<br>`run_npu_ipc_weight_transfer_transaction()` | Kimi-K3 指定 distinct_updates=True，Qwen3.8 使用默认重复更新。 | 共享 IPC 执行器，显式保留每个用例的更新策略。 |
 
-### 06–10　从冷加载参考到更新校验
+### 二、构造权重源
 
-| 步骤与方法 | 模型或执行路径的差异 | 统一方式 |
+| 步骤与方法 | 模型或后端差异 | 统一方式 |
 | --- | --- | --- |
-| **06 取得参考**<br>`reference_signature()` | Qwen3.8 两轮共用 R(A)。Kimi-K3 先取 R(B) 再取 R(A)，两份结果必须可区分 | 按配置和 seed 复用参考，缓存未命中时才写盘并冷启动 |
-| **07 启动在线服务**<br>`weight_transfer_servers()` | Target 用 dummy 建立更新前基线。Draft 用真实 T0+D0 启动，另取 T0+D1 参考 | 共用推理观测，分别保留初始状态。恢复 D0 时复用初次观测 |
-| **08 建立传输**<br>`_ipc_trainer_peer()`<br>`create_hccl_trainer()` | 这一阶段按后端区分。IPC 对端也创建权重源，HCCL 用独立训练卡 | IPC 两端共用 seed 序列，通信组和设备生命周期由各后端管理 |
-| **09 更新与恢复**<br>`send_weights()` | Qwen3.8 走 A/A，Kimi-K3 走 A/B，HCCL direct 走 A/B/A。Draft 仅替换 D1，再恢复 D0 | 共用轮次与期望结果。IPC 保留显存交接，Draft 保留 T0，不能执行双模型 level 2 休眠 |
-| **10 比对与退出**<br>`generation_signature()`<br>`collect_draft_observation()` | V4 Vision 和 Step5 需要图片输入。Draft 逐 rank 查参数、提议和图复用，DFlash 额外查派生投影 | 共用图文签名和张量摘要。跨服务比内容，同一在线进程内比地址。保留各自的进程与资源清理 |
+| **02 创建模型权重源**<br>`make_weight_source()` | Qwen3.8 继承公共权重源，Step5 和 V4.1 使用独立实现。 | 按 case 选择工厂，默认使用 FixedRandomWeightSource。 |
+| **02 加载并精简模型配置**<br>`AutoConfig.from_pretrained()`<br>`_apply_hf_overrides()` | GLM-5.1 缩层、缩专家。Qwen3.5/3.8 取 text_config，3.8 缩减 PLE。[V4.1 六层用例](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L268-L334) 在第 1 号层保留缩小的 Engram | 缩模写在 case。共用配置和 tokenizer 准备，V4.1 额外读取索引与分片头 |
+| **03 构造模型结构**<br>`FixedRandomWeightSource.__init__()` | GLM-5.3 Flash 在 Transformers 5.19 缺少自动映射，用 [build_glm53_flash_meta_model()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L266-L294) 构造骨干和 lm_head。Kimi-K3 用 [kimi_k3_parameter_shapes()](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L295-L374) 推导 KDA、MLA、MoE 形状 | 默认走 HF。缺映射时替换构造函数，能直接给出形状时跳过模型构造。GLM-5.1 沿用默认路径 |
+| **03 获取模型权重布局**<br>`_read_layout()`<br>`_step5_meta_layout()` | [V4.1](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L934-L998) 筛选缩减层，从量化存储还原运行布局并计算 Engram 行数。[Step5](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1038-L1112) 在独立进程用官方代码构造模型，从 state_dict 取布局 | 保留布局来源和进程隔离，输出有序 ParamMeta。已有 checkpoint 名称的布局跳过 HF 展开 |
+| **03 生成模型特有的 Buffer**<br>`_fixed_buffer_values()` | [Qwen3.8](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L454-L492) 按模型规则生成 PLE 哈希乘数、词表大小和偏移量。 | 按名称保存固定值，生成权重时直接复用。 |
+| **04 转换为 checkpoint 权重布局**<br>`_checkpoint_name()`<br>`_apply_name_map()` | Qwen 添加语言模型前缀。GLM Flash 拆 KDA conv1d 的 q/k/v 并映射 HC 名称。[MiniMax M3/M3.1](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L213-L264) 拆 dense 和共享专家的 gate/up | 共用前缀、专家展开和重命名顺序。MiniMax 仅覆盖特殊拆分并检查维度整除，GLM bias 走持久化 buffer 收集 |
+| **04 生成完整的权重清单**<br>`extra_param_builder`<br>`checkpoint_parameter_adapter` | [V4 Vision](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L163-L212) 补视觉参数。[EAGLE3、DFlash](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L87-L117) 省略共享参数，EAGLE3 扩大首层输入。[MTP、DSpark](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L118-L162) 把首层映射到 mtp.0，补投影及预测头 | 追加字段与整表改写分开。共享非空及重名检查，避免重复追加文本路由 buffer |
 
-## 派生参数与派生状态
+### 三、准备参考结果
 
-**发送什么由 checkpoint 约定决定，检查什么取决于推理读取了哪些状态。** Trainer 提供输入，加载器刷新派生状态，测试只观察结果。测试主动调用融合或刷新函数会掩盖 reload 漏掉的步骤。
-
-### 沿十步主流程判断哪些数据需要发送
-
-| 数据与步骤 | 现有模型示例 | 传输和验证边界 |
+| 步骤与方法 | 模型或后端差异 | 统一方式 |
 | --- | --- | --- |
-| 原始参数，步骤 3～5、8～9 | Linear、Embedding、MoE Expert | 按有序 ParamMeta 生成。参考写盘与在线发送使用同一份布局和生成规则 |
-| checkpoint 中的 buffer，步骤 3～5 | GLM Flash 的 bias、Step5 的 ssmax_s | 按各自来源核对名称、形状、精度和取值。只遍历 named_parameters() 会漏掉这类输入，见 [公共收集逻辑](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L281-L322) 和 [Step5 布局](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1042-L1054) |
-| 配置决定的布局和常量，步骤 2～5 | DeepSeek V4.1 Engram、Qwen3.8 PLE | [EngramLayout](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L830-L845) 决定表的行数，发送的是按该形状生成的表。PLE 的三个整数 buffer 则需要实际取值，不能用随机整数替代 |
-| 权重派生张量，步骤 6、9～10 | DFlash 融合 KV、堆叠权重和归一化别名 | 由模型在加载时维护。没有独立 checkpoint 条目的中间结果无需追加到发送列表。检查已有参数快照是否覆盖，遗漏的推理依赖再单独观察 |
-| 推理运行时状态，步骤 7、9～10 | IPC Target 的 KV Cache、Draft 的捕获图 | 不随权重传输。[IPC Target](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L198-L224) 完成更新后再唤醒 KV Cache。Draft 只替换一个角色，保留另一个模型和图执行所依赖的地址 |
+| **05 准备参考模型的权重文件**<br>`fixed_startup_checkpoint()` | Qwen3.8 设置 2 GiB 分片上限。 | 共用临时目录和分片工具，保留各模型的配置与索引规则。 |
+| **05 生成随机权重并保存**<br>`_make_tensor()`<br>`write_checkpoint()` | Qwen3.8 分片写盘。V4.1 保留 CPU 采样、attn_sink 和整数路由规则。Step5 保留 ssmax_s 精度与常量，在线才搬到 NPU | 共用有序遍历和确定性采样。写盘与在线发送各自选择设备。 |
+| **06 获取正确的推理结果**<br>`reference_signature()` | Qwen3.8 两轮共用 R(A)。Kimi-K3 先取 R(B) 再取 R(A)，两份结果必须可区分 | 按配置和 seed 复用参考，缓存未命中时才写盘并冷启动 |
 
-**第三阶段的复用边界**　[Qwen3.8 的 _fixed_buffer_values](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L455-L479) 调用模型实现生成 layer_multipliers、ngram_heads_vocab_sizes、ngram_heads_offsets。模型负责计算，公共遍历按名称取固定值，其余参数继续走既有生成规则。Engram 只把算好的布局交给公共遍历。不要把形状计算、固定值初始化和运行时张量刷新塞进同一个回调。验收时固定配置切换 seed，检查 PLE 常量不变、Engram 表形状不变、应变化的随机权重可区分。
+### 四、启动待更新服务
 
-### 以 DFlash 为例判断更新是否真正生效
-
-设原始权重为 W，推理实际读取融合结果 F(W)。若第二轮参数已经变成 B，融合结果仍是 F(A)，只比较原始参数会通过。若融合内容正确但换了存储地址，捕获图仍有读取旧地址的风险。两种故障需要不同证据。
-
-| 当前检查 | 比较对象 | 能发现的问题 |
+| 步骤与方法 | 模型或后端差异 | 统一方式 |
 | --- | --- | --- |
-| [额外张量快照](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L420-L440) | 逐 rank 读取 _fused_kv_weight、_k_norm_weights、_hidden_norm_weight，分别取摘要和地址 | 三者是普通 Tensor，模型参数枚举无法完整覆盖。必需字段缺失时直接失败 |
-| [内容与推理结果](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L219-L273) | 同一 rank 的在线 D1 对冷加载 D1，恢复 D0 对在线初始 D0。同步检查 T0 和 Draft 提议 | 派生内容未刷新、误改 Target、恢复失败。最终文本相同也不能代替提议检查 |
-| [地址和图执行](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/draft.py#L245-L273) | 在同一在线进程、同一 rank 内比较更新前后地址，另查图复用 | 发现存储被替换或没有继续回放图。冷加载服务与在线服务之间只比较内容，不比较指针 |
+| **07 启动待更新的推理服务**<br>`weight_transfer_servers()` | Target 用 dummy 建立更新前基线。Draft 用真实 T0+D0 启动，另取 T0+D1 参考 | 共用推理观测，分别保留初始状态。恢复 D0 时复用初次观测 |
+| **08 初始化权重传输环境**<br>`_ipc_trainer_peer()`<br>`create_hccl_trainer()` | 这一阶段按后端区分。IPC 对端也创建权重源，HCCL 用独立训练卡 | IPC 两端共用 seed 序列，通信组和设备生命周期由各后端管理 |
 
-**哪些模型无需追加检查？** 当前 BF16 EAGLE3、MTP 无需额外投影快照，DSpark 的 merged context WKV 已注册为 Parameter。三者继续复用公共参数检查。对于 [GLM-5.1 SFA](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/case.py#L361-L368)，[Target 当前比较生成签名](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L222-L239)，只能说明被测输入上的推理行为。具体派生 KV 字段及刷新位置仍需沿生产加载路径核实，不能根据 case 名声称已逐项验证。
+### 五、权重更新与验证
 
-**快照复用**　先在 reference_check.py 共享单个 Tensor 的摘要和地址提取，DFlash 保留字段清单和缺失断言。等第二个模型需要时再抽取张量选择接口，避免所有 Target 逐参数回读。
+| 步骤与方法 | 模型或后端差异 | 统一方式 |
+| --- | --- | --- |
+| **09 生成并发送新权重**<br>`send_weights()` | Qwen3.8 走 A/A，Kimi-K3 走 A/B，HCCL direct 走 A/B/A。Draft 只更新指定角色。 | 共用轮次与期望结果。IPC 保留显存交接，Draft 保留 T0，不能执行双模型 level 2 休眠 |
+| **09 恢复推理并记录结果**<br>`generation_signature()` | V4 Vision 和 Step5 需要图片输入。IPC 先释放临时显存，再唤醒 KV Cache。 | 复用图文请求和签名计算，按后端保留恢复顺序。 |
+| **10 验证每轮更新是否正确**<br>`assert_weight_update_matches_reference()`<br>`collect_draft_observation()` | Draft 逐 rank 检查主模型、推测提议和图复用。DFlash 还要比对额外的投影张量。 | 共用张量摘要。跨服务比内容，同一在线进程内比地址。 |
 
 ## 重构方案
 
@@ -733,3 +724,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 按十步重排模型适配和复用边界，合并重复流程表，将图片入口移至长图上方。 | 53f221fd7 |
 | 2026-12-22 | 长图按五个阶段标注产物，展开模型构造、特殊 Buffer、布局转换和权重清单生成，区分写盘与在线发送。 | 53f221fd7 |
 | 2026-12-22 | 在长图上方提供从 draw.io 提取的完整流程表，无需访问图片服务器。 | 53f221fd7 |
+| 2026-12-22 | 模型差异按长图五阶段、18 个调用节点排列，移除派生状态独立章节。 | 53f221fd7 |
