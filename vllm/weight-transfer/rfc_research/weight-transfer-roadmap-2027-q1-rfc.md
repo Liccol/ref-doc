@@ -2,13 +2,13 @@
 
 > **Draft for discussion.** Planning window: January–March 2027. Source status checked on December 22, 2026. This document proposes quarterly priorities; it does not announce support or assign unconfirmed owners.
 >
-> Following the tracking structure of the [Q4 2026 RL roadmap #19613](https://github.com/vllm-project/vllm-ascend/issues/19613), this RFC brings together Liccol's [Direct Weight Reload #22836](https://github.com/vllm-project/vllm-ascend/issues/22836) and [reusable Weight Transfer E2E coverage #27539](https://github.com/vllm-project/vllm-ascend/issues/27539), with the related transport, draft, recovery, and LoRA proposals. Detailed designs remain in their existing RFCs.
+> Following the tracking structure of the [Q4 2026 RL roadmap #19613](https://github.com/vllm-project/vllm-ascend/issues/19613), this RFC defines nine Weight Transfer workstreams for Q1: Direct Reload, reusable E2E tests, sharded RDT, M2N, LoadPlan, multi-source broadcast, draft-model updates, Weight Checker, and LoRA updates. Detailed designs remain in their corresponding RFCs.
 
 ## Motivation
 
 An RL job updates its rollout engine throughout training. A successful synchronization must deliver the intended policy version, rebuild the runtime state consumed by NPU kernels, and make the next rollout use that version. Transfer completion alone does not establish correctness.
 
-Q1 should turn the existing implementations and proposals into a small, explicit set of accepted configurations. The priorities are reliable updates, reusable validation, and measured improvements to synchronization cost. New transport paths should use the same model-loading contract rather than introduce another reload lifecycle.
+The Q1 work addresses three needs: support more update workflows, reduce synchronization overhead through suitable transports and planned loading, and make model coverage easier to maintain. Each of the nine workstreams has its own deliverable and acceptance criteria. Transaction consistency, failure handling, graph safety, and performance measurement are requirements within these workstreams.
 
 There is already a merged foundation: [HCCL inheritance #18944](https://github.com/vllm-project/vllm-ascend/pull/18944), [BF16 Qwen Direct Reload #22493](https://github.com/vllm-project/vllm-ascend/pull/22493), and [draft IPC ACLGraph tests #24745](https://github.com/vllm-project/vllm-ascend/pull/24745). Their merge status does not establish every model, packing mode, topology, or paired-version combination. Q1 extends and validates this foundation rather than restarting it.
 
@@ -22,106 +22,121 @@ There is already a merged foundation: [HCCL inheritance #18944](https://github.c
 
 This roadmap covers full-weight updates and the adapter-synchronization part of RL LoRA. General sleep-mode optimization, routing replay, batch invariance, and serving-only LoRA kernels remain with their own roadmaps. Cross-lifecycle integration tests are in scope. Arbitrary structural model changes, concurrent inference on partially written weights, automatic rollback, and resuming from a failed bucket are not Q1 promises.
 
-## Proposed change
+## Proposed change: nine Q1 workstreams
 
-### 1. Reliable update completion and recovery — P0
+### 1. Support Direct Weight Reload
 
-References: [transactional and graph-safe updates #16322](https://github.com/vllm-project/vllm-ascend/issues/16322), [failure tracker #22140](https://github.com/vllm-project/vllm-ascend/issues/22140), upstream [recovery #64374](https://github.com/vllm-project/vllm/issues/64374) and [status contract #69590](https://github.com/vllm-project/vllm/issues/69590).
+Tracking: [#22836 — Support Direct Weight Reload](https://github.com/vllm-project/vllm-ascend/issues/22836).
 
-- Align HCCL and NPU IPC behavior from update start through finalization and cleanup. Missing parameters, failed copies, failed finalization, and rank loss must prevent an incomplete model from returning to service.
-- Report completion only after every required worker finishes the intended version. A successful rank-local return is insufficient.
-- Distinguish a failed payload transfer from a lost control-plane response. Adopt compatible upstream version/status/idempotency interfaces when available; do not create an independent Ascend protocol.
-- Establish a bounded recovery procedure: stop scheduling, quiesce or restart affected writers, discard the failed session, reinitialize, retransmit a complete checkpoint, and verify completion before resuming.
-- Validate manifest, layout, ownership, and capacity constraints before writes wherever possible. Errors after mutation must remain visible and require repair.
+- Reuse upstream Direct Reload's checkpoint layout recording, writable views, and start/finish lifecycle. Adapt Ascend physical formats and post-load processing while preserving graph-visible storage and loader metadata.
+- Complete the BF16 target-model path, starting with full Qwen3 dense/MoE on A3 and then the Qwen3.5 text backbone. Validate fused MC2/MegaMoE and other model-specific derived state incrementally.
+- Cover the declared HCCL/IPC, packed/unpacked, eager/graph combinations. Add sleep integration after the corresponding no-sleep path works. Keep Layerwise regression coverage; quantized adaptations follow their own acceptance scope.
 
-**Q1 exit:** a named HCCL case and a named IPC case reproduce partial failure, keep inference blocked, and recover through a complete distinct update or an explicit process restart. Lost-response handling is tested separately. Timeouts and restart boundaries are documented; returning from a Python method is not proof that a native communicator has stopped.
+**Q1 deliverable:** accepted Direct Reload configurations with independent cold-load comparisons, repeated changed-weight updates, and retained-storage/original-graph evidence where required.
 
-### 2. Direct Reload and runtime representation correctness — P0, with gated extensions
+### 2. Refactor E2E tests for stronger reuse
 
-Reference: [Liccol's Direct Weight Reload RFC #22836](https://github.com/vllm-project/vllm-ascend/issues/22836).
+Tracking: [#27539 — Reusable model coverage](https://github.com/vllm-project/vllm-ascend/issues/27539).
 
-The first acceptance target remains full BF16 Qwen3 dense/MoE on A3, followed by the Qwen3.5 text backbone. Cover eager execution and the selected `FULL_DECODE_ONLY` configuration across HCCL/IPC and packed/unpacked modes. Keep Layerwise coverage as a compatibility check.
+- Separate model descriptions, ordered metadata, synthetic payload generation, checkpoint preparation, and scenario selection. Reuse the common behavior while retaining model-specific layouts, buffers, and device placement.
+- Share reference-generation and update-verification steps where their semantics match. Preserve transport-specific sleep/wake, rank coordination, timeout, and teardown requirements.
+- Make changed-update detection, restoration, repeatability, draft isolation, and graph checks explicit. Preserve coverage during refactoring; review sequence changes and CI expansion separately.
 
-Q1 work includes preserving checkpoint loader metadata, completing fused MC2/MegaMoE NZ handling, and refreshing derived weights and retained aliases without replacing allocations used by a captured graph. Extend to existing GLM, DeepSeek, Kimi, MiniMax, and Step cases according to their actual representations and available hardware. List full-model and reduced-model results separately.
+Continue the existing [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) and [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) series.
 
-Quantization remains a P2 extension, following the priority in #22836: select schemes with owners, retain weights/scales and repeatable post-load processing, and compare against references using the same quantized kernels. BF16 passes do not establish low-precision support. Sleep integration follows a working no-sleep case; it must not repair an otherwise incorrect reload.
+**Q1 deliverable:** adding a model primarily requires a model/weight-source description and scenario selection. Demonstrate unchanged collection and payload behavior, with representative NPU regressions for refactored paths.
 
-**Q1 exit:** publish the accepted configuration matrix with current-revision model evidence, original-graph replay checks where required, and explicit remaining limitations. Do not broaden default enablement on untested configurations.
+### 3. Support sharded RDT with HIXL
 
-### 3. Planned loading and scalable data movement — P1
+Tracking: [#26950 — Sharded Ray Direct Transport on Ascend](https://github.com/vllm-project/vllm-ascend/issues/26950).
 
-#### 3.1 Shared LoadPlan for HCCL and NPU IPC
+- Enable the upstream `sharded_rdt` workflow through Ascend HIXL: publish training weights, expose registered source memory, and let inference workers pull the required slices.
+- Reuse upstream ownership, bucket scheduling, destination planning, and reload behavior. Coordinate the publish, pull/reload, and validation series [#24879](https://github.com/vllm-project/vllm-ascend/pull/24879), [#24880](https://github.com/vllm-project/vllm-ascend/pull/24880), and [#24881](https://github.com/vllm-project/vllm-ascend/pull/24881).
+- Validate registration lifetime, descriptor bounds, read acknowledgements, and local receive-slot reuse. Release source memory only when remote reads are confirmed complete; protect destination-copy completion separately.
 
-Reuse upstream [LoadPlan #65235](https://github.com/vllm-project/vllm/pull/65235) for supported destinations, casts, and loader fallback. Start with ordinary HCCL, measuring the cost of repeated destination resolution and loading. For IPC, validate importer lifetime, asynchronous copy completion, and producer-buffer reuse; follow the public API boundary rather than copying an experimental pieces implementation from [#68065](https://github.com/vllm-project/vllm/pull/68065).
+**Q1 deliverable:** a declared trainer/rollout topology with repeated changed-weight verification and a reproducible benchmark against packed HCCL. Report initialization and steady-state costs separately, including gathering, packing, transfer, reload, and memory use.
 
-Plans must be scoped to the relevant model/session and invalidated when their assumptions change. Direct Reload support alone does not enable LoadPlan or multiple broadcast sources. Keep these opt-in extensions separately tested. LoadPlan for broadcast can reduce loading work without reducing bytes on the wire.
+### 4. Support HCCL M2N weight transfer
 
-#### 3.2 Multiple training sources over ordinary HCCL
+Tracking: [#25611 — HCCL M2N sharding-aware backend](https://github.com/vllm-project/vllm-ascend/issues/25611).
 
-Continue the existing [multi-source proposal #20419](https://github.com/vllm-project/vllm-ascend/pull/20419). Route parameters by ownership, support nonzero source ranks, and preserve default rank-0 behavior. Validate trainer participation and consistent collective order even for ranks that do not own a parameter.
+- Provide the `hccl_m2n` path for redistributing weights between M training ranks and N rollout ranks with different shard layouts.
+- Reuse the upstream M2N control plane and loading contracts, adapting the payload transport to HCCL. Coordinate the low-level P2P binding, engine integration, and optional packed-batching work.
+- Validate source/destination agreement, rank-local slices, collective/P2P ordering, supported dtypes and physical formats, direct/staged/fallback destinations, and asynchronous buffer lifetime.
 
-This supports partitioned training sources; it is not a substitute for sharding-aware redistribution.
+**Q1 deliverable:** correctness and performance evidence for a selected M-to-N topology, followed by additional layouts as validated. Define unsupported PP/EPLB/other combinations explicitly. Sharded RDT and M2N are independent workstreams; neither requires the other to land.
 
-#### 3.3 HCCL M2N and HIXL sharded RDT
+### 5. Integrate shared LoadPlan
 
-Coordinate with [HCCL M2N #25611](https://github.com/vllm-project/vllm-ascend/issues/25611) and [HIXL sharded RDT #26950](https://github.com/vllm-project/vllm-ascend/issues/26950). They are alternative data paths with independent prerequisites. Integrate shared destination planning after each backend's basic ownership and completion contract is established.
+Tracking: **no dedicated Ascend issue yet**. Upstream references include [shared LoadPlan #65235](https://github.com/vllm-project/vllm/pull/65235), [pieces-based exploration #68065](https://github.com/vllm-project/vllm/pull/68065), and [M2N integration #71384](https://github.com/vllm-project/vllm/pull/71384).
 
-For M2N, validate source/destination shard agreement, peer ordering, direct/staged/fallback placement, and packed-session consistency. For HIXL, validate descriptor bounds, registration lifetime, read acknowledgements, and receive-slot reuse. A completed remote read and a completed local destination copy are different events. An unconfirmed read must not release its source.
+- Reuse the common planner to resolve checkpoint tensors into runtime destinations, slices, casts, and loader fallback rather than reproducing model loading logic per backend.
+- Integrate ordinary HCCL first; investigate NPU IPC's API and ownership requirements; connect M2N and sharded RDT to the shared plan as their backends become available.
+- Scope plans to the relevant model/session, reset invalid assumptions on reinitialization, and validate direct writes, casts, fallback, metadata changes, and repeated updates. For IPC and packed paths, preserve stream ordering and source-buffer ownership.
 
-**Q1 exit:** HCCL planned loading and multi-source broadcast have model-level evidence and measured baselines. IPC planning delivers a validated prototype or supported integration, depending on upstream API availability. Each M2N/RDT backend either completes one declared topology with correctness and performance evidence, or records the blocking dependency, owner, and next milestone. Neither transport is accepted through broadcast-only tests.
+**Q1 deliverable:** a per-backend integration matrix, model correctness results, and measured update/pause latency, peak memory, and direct/fallback volume. Keep API-dependent IPC work explicit. LoadPlan reduces loading work where demonstrated; broadcast bytes do not automatically decrease.
 
-### 4. Draft-model updates and verification — P1
+### 6. Support multi-source HCCL broadcast
 
-Reference: [Draft Model Weight Update Support #25794](https://github.com/vllm-project/vllm-ascend/issues/25794).
+Tracking: **no dedicated Ascend issue yet**. Existing implementation reference: [PR #20419](https://github.com/vllm-project/vllm-ascend/pull/20419).
 
-- Complete target/draft session selection and cleanup across the supported HCCL and IPC paths. Validate shared embeddings/LM heads, multi-batch completeness, and target-only updates across level-2 sleep.
-- Use fixed-target `D0 -> D1 -> D0` tests that observe draft tensors and proposals. Final target tokens alone can hide a stale draft. Retain per-rank and original-graph checks.
-- Follow upstream target/draft/both Weight Checker work ([#68642](https://github.com/vllm-project/vllm/pull/68642), [#69514](https://github.com/vllm-project/vllm/pull/69514)). Verify scope selection and per-round reset; inject a wrong or missing draft payload. Checker results supplement inference and lifecycle assertions.
+- Let different training ranks broadcast the parameters they own, including nonzero source ranks and partitioned trainer stages.
+- Reuse upstream ownership planning and source-rank mapping. Preserve the default rank-0 behavior when ownership is not specified.
+- Validate sparse/nonzero source ranks, multiple owners, gather participation by non-sending ranks, consistent collective ordering, and packed/unpacked execution.
 
-**Q1 exit:** a selected speculative configuration has current-head HCCL/IPC evidence for its supported packing modes, target isolation, and relevant sleep/graph behavior. Other drafters remain individually tracked. Unsupported modes carry reasons, not passing marks.
+**Q1 deliverable:** a multi-trainer model test with distinguishable payloads, correct post-update inference, and a single-source regression. This extends ordinary broadcast; M2N shard redistribution remains workstream 4.
 
-### 5. LoRA synchronization for RL — P1, gated by upstream interfaces
+### 7. Support draft-model weight updates
 
-Reference: [RL LoRA #25798](https://github.com/vllm-project/vllm-ascend/issues/25798) and upstream [#70525](https://github.com/vllm-project/vllm/issues/70525).
+Tracking: [#25794 — Draft Model Weight Update Support](https://github.com/vllm-project/vllm-ascend/issues/25794).
 
-Select one supported in-memory adapter-update entry point first. Validate repeated replacement of the same adapter, adapter identity/version handling, prefix-cache correctness, update failure, and inference with the new adapter. Test base-weight reload with LoRA enabled separately, because it changes a different set of tensors and cache dependencies.
+- Complete HCCL/IPC target-versus-draft session selection, update lifecycle, and cleanup for selected MTP/EAGLE3/DFlash/DSpark configurations.
+- Handle shared embeddings/LM heads, multi-batch completeness, derived draft state, and target-only updates across level-2 sleep. Validate paired disk reload separately where supported.
+- Cover target-only, draft-only, and alternating updates. For a fixed target, exercise `D0 -> D1 -> D0` and inspect draft tensors/proposals, per-rank state, and retained graph storage.
 
-**Q1 exit:** one runnable RL integration recipe and a model E2E case with distinguishable adapter payloads and correct cache behavior. Additional HTTP/IPC/HCCL entry points are explicit follow-ups; a single successful route does not establish all routes.
+**Q1 deliverable:** a declared draft-model/transport/packing matrix with real inference evidence. Final target tokens alone do not prove the draft updated. Weight Checker integration is tracked independently in workstream 8.
 
-### 6. Reusable E2E coverage and evidence — P0, delivered incrementally
+### 8. Extend Weight Checker coverage
 
-Reference: [Liccol's E2E refactoring RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539).
+Baseline: [Ascend NPU support #18500](https://github.com/vllm-project/vllm-ascend/pull/18500) is merged. Follow-up references: upstream [target/draft/both selection #68642](https://github.com/vllm-project/vllm/pull/68642) and [multi-worker reset coordination #69514](https://github.com/vllm-project/vllm/pull/69514).
 
-Share case descriptions, ordered `ParamMeta`, deterministic tensor generation, and checkpoint preparation. Keep IPC and HCCL runners separate where memory ownership and peer coordination differ. Start with the existing [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) and [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) series.
+- Reuse upstream checker APIs and checksum utilities; adapt target/draft/both selection when available in the supported pairings.
+- Verify worker/rank identity, per-round state reset, multi-worker coordination, and checksum baselines tied to the intended payload version.
+- Exercise checksum/reset/update/compare on real NPU paths. Confirm wrong, omitted, or stale weights are detected for the selected model scope, and a previous round's result cannot satisfy the next round.
 
-Make each test's purpose explicit: changed-payload detection, restoration, repeatability, draft isolation, or recovery. Verify references differ before using them to detect stale updates. Change default sequences and CI coverage in separate, reviewed steps; preserve meaningful node IDs, marks, and skip reasons.
+**Q1 deliverable:** named target and draft checker cases across their declared worker/transport configurations. Document destructive reset and recovery requirements. Parameter checksums supplement derived-state, graph, and inference checks; they do not establish those properties or imply LoRA coverage.
 
-**Q1 exit:** adding a model usually requires a layout/weight-source description and scenario selection. Special model builders and buffers stay explicit. Collect-only comparisons, payload equivalence, and representative NPU runs demonstrate that refactoring preserved coverage.
+### 9. Support LoRA weight updates
+
+Tracking: [#25798 — LoRA for RL Post-Training](https://github.com/vllm-project/vllm-ascend/issues/25798); upstream [#70525](https://github.com/vllm-project/vllm/issues/70525).
+
+- Adapt the upstream in-memory adapter-update workflow, starting with one selected HTTP or IPC route and expanding to other supported transports through separate validation.
+- Define repeated same-name adapter replacement, adapter version/identity, prefix-cache behavior, and failure handling so subsequent inference uses the new adapter.
+- Validate base-weight reload with LoRA enabled as a separate scenario. Reuse existing adapter loading and model mappings; keep serving-only kernel/model extensions in their own scope.
+
+**Q1 deliverable:** a runnable RL recipe and model E2E coverage with distinguishable adapter versions and correct cache behavior. Record supported update routes and remaining gaps explicitly.
 
 ## Summary matrix
 
-| Workstream | Priority | Main tracking | Earlier task mapping |
+| No. | Q1 workstream | Tracking | Main deliverable |
 | --- | --- | --- | --- |
-| Completion, failure isolation, full-update recovery | P0 | [#16322](https://github.com/vllm-project/vllm-ascend/issues/16322), [#22140](https://github.com/vllm-project/vllm-ascend/issues/22140) | T9 |
-| Direct Reload and runtime representations | P0; quantization P2 | [#22836](https://github.com/vllm-project/vllm-ascend/issues/22836) | Shared prerequisite |
-| HCCL/IPC planned loading | P1 | Upstream [#65235](https://github.com/vllm-project/vllm/pull/65235), [#68065](https://github.com/vllm-project/vllm/pull/68065) | T1, T2 |
-| Multi-source broadcast | P1 | [#20419](https://github.com/vllm-project/vllm-ascend/pull/20419) | T5 |
-| M2N / HIXL sharded RDT | P1, backend-dependent | [#25611](https://github.com/vllm-project/vllm-ascend/issues/25611), [#26950](https://github.com/vllm-project/vllm-ascend/issues/26950) | T3, T4 |
-| Draft updates and Weight Checker | P1 | [#25794](https://github.com/vllm-project/vllm-ascend/issues/25794); upstream [#68642](https://github.com/vllm-project/vllm/pull/68642), [#69514](https://github.com/vllm-project/vllm/pull/69514) | T6, T7 |
-| RL LoRA synchronization | P1, API-dependent | [#25798](https://github.com/vllm-project/vllm-ascend/issues/25798) | T8 |
-| Reusable E2E infrastructure | P0 | [#27539](https://github.com/vllm-project/vllm-ascend/issues/27539) | Enables all tasks |
+| 1 | Direct Reload | [#22836](https://github.com/vllm-project/vllm-ascend/issues/22836) | Accepted model/runtime/transport configurations |
+| 2 | E2E refactoring and reuse | [#27539](https://github.com/vllm-project/vllm-ascend/issues/27539) | Reusable model metadata, payload preparation, and verification |
+| 3 | sharded RDT / HIXL | [#26950](https://github.com/vllm-project/vllm-ascend/issues/26950) | Receiver-driven sharded updates and measured comparison |
+| 4 | HCCL M2N | [#25611](https://github.com/vllm-project/vllm-ascend/issues/25611) | Sharding-aware M-to-N redistribution |
+| 5 | LoadPlan | No dedicated Ascend issue yet | Shared planned loading across the applicable backends |
+| 6 | Multi-source broadcast | No dedicated Ascend issue yet; [PR #20419](https://github.com/vllm-project/vllm-ascend/pull/20419) is an implementation reference | Ownership-based broadcast from multiple training ranks |
+| 7 | Draft-model updates | [#25794](https://github.com/vllm-project/vllm-ascend/issues/25794) | Independent target/draft synchronization and model validation |
+| 8 | Weight Checker | Merged baseline [#18500](https://github.com/vllm-project/vllm-ascend/pull/18500); upstream follow-ups above | Scope selection, round reset, and distributed verification |
+| 9 | LoRA updates | [#25798](https://github.com/vllm-project/vllm-ascend/issues/25798) | In-memory adapter updates and cache-correct inference |
 
-The T1–T9 identifiers refer to the [existing short-term task list](vLLM-Ascend权重更新短期任务清单-20261205.md). They identify scope, not completed implementation.
+## Dependencies and Q1 planning
 
-## Proposed delivery sequence
-
-| Period | Integration focus | Review outcome |
-| --- | --- | --- |
-| January | Reconcile current main/release behavior; land bounded E2E refactors; establish BF16/Direct and failure-recovery baselines | Owners, exact acceptance configurations, and named gaps agreed; existing production regressions prioritized |
-| February | Integrate HCCL planned loading and multi-source work; expand draft validation; prototype IPC planning and one LoRA route | Current-head evidence for independent features; M2N/HIXL integration prerequisites reviewed |
-| March | Complete available sharded-backend integrations; selected quantized/model extensions; cumulative regression and performance comparison | Publish accepted configurations, unresolved blockers, and explicit Q2 carryover |
-
-Correctness fixes and independent prototypes can proceed concurrently. Shared-path integration follows their prerequisites. These are proposed review milestones, not individual delivery commitments.
+- Direct Reload and E2E reuse provide common foundations. Incremental test refactoring must preserve existing assertions and supported combinations.
+- Sharded RDT and M2N can proceed independently. Their shared-LoadPlan integration follows the relevant backend and paired upstream interfaces; ordinary HCCL LoadPlan need not wait for either backend.
+- Multi-source broadcast is a separate ordinary-HCCL feature. Its ownership routing can be validated independently of M2N.
+- Draft synchronization and Weight Checker have separate deliverables. Their combined tests follow the availability of target/draft scope selection. LoRA update integration depends on the selected upstream adapter API.
+- Assign owners, exact models/topologies, and monthly milestones during RFC discussion. At the Q1 close, publish accepted configurations, unresolved dependencies, and explicit Q2 carryover. The numbering above does not assign priority or a serial implementation order.
 
 ## Validation and acceptance
 
@@ -135,14 +150,16 @@ For every changed capability, publish the tested Ascend commit, paired vLLM comm
 
 Before merging a Weight Transfer behavior change, its PR description or comments must include local model tests of the latest branch for IPC/HCCL and packed/unpacked combinations supported by that capability. State genuine capability restrictions and their reasons; untested combinations remain gaps. Rerun affected evidence after relevant production changes. M2N/RDT additionally require their own backend acceptance.
 
+Transaction and recovery requirements apply within each affected workstream: incomplete weights must not serve requests, all required workers must finish the intended version, and recovery must quiesce or restart old writers before a complete repair update. Follow the existing [transaction contract #16322](https://github.com/vllm-project/vllm-ascend/issues/16322) and [failure tracker #22140](https://github.com/vllm-project/vllm-ascend/issues/22140). Automatic rollback and bucket-level continuation remain outside the proposed guarantees.
+
 ## Decisions requested
 
 1. Confirm the initial BF16 model/topology matrix and which configurations require full-model acceptance in Q1.
-2. Confirm upstream interface dependencies for IPC planning, recovery/status semantics, and adapter updates before enabling downstream paths.
+2. Create dedicated tracking issues for LoadPlan and multi-source broadcast, and confirm their upstream interface dependencies.
 3. Agree on the first M2N topology and HIXL deployment, with separate owners and acceptance records.
 4. Assign workstream owners and hardware capacity; agree on the PR-gating versus scheduled-test budget and performance criteria.
 
-We propose upstream reuse with narrow device adapters. A parallel Ascend orchestration layer would increase compatibility and recovery burden. A single universal E2E runner would obscure transport-specific ordering. Deferring all work until every upstream API settles would block independently testable correctness fixes. Keep those trade-offs explicit in the corresponding implementation RFCs.
+Keep ownership and acceptance separate for all nine workstreams. Shared code should follow matching responsibilities and behavior; transport-specific ordering and model-specific state remain explicit.
 
 ## Feedback and tracking
 
@@ -161,3 +178,4 @@ CC: maintainers and contributors for Weight Transfer, RL, model loading, NPU run
 | Revision | Date | Change |
 | --- | --- | --- |
 | Initial draft | 2026-12-22 | Consolidated #22836 and #27539 into a Q1 roadmap; mapped T1–T9, refreshed key source statuses, and added proposed milestones and acceptance gates. No upstream issue has been published by this task. |
+| Scope correction | 2026-12-22 | Reorganized the draft into the nine user-specified workstreams, in the requested order. Split sharded RDT/M2N and draft updates/Weight Checker; made LoadPlan and multi-source broadcast independent items without inventing issue numbers. Moved recovery into shared acceptance requirements and removed unconfirmed priorities/monthly schedules. |
