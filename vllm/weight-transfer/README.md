@@ -1,6 +1,6 @@
 # Weight transfer 文档
 
-- [Weight Transfer E2E 流程、模型差异与代码统一建议](weight-transfer-e2e-unification.md)（含测试主线、模型差异与整改定位图）
+- [Weight Transfer E2E 重构设计](weight-transfer-e2e-unification.md)（Target 和 Draft 流程、模型差异、公共方法、实施顺序与验证记录）
 - [RFC 调研](rfc_research/README.md)：vllm 与 vllm-ascend 权重更新的差距分析、任务拆分与 E2E 测试分析。
   - Weight Transfer Roadmap Q1 2027 RFC 草稿（[英文](rfc_research/weight-transfer-roadmap-2027-q1-rfc.md) | [中文](rfc_research/weight-transfer-roadmap-2027-q1-rfc.zh-CN.md)）：按 Direct Reload、草稿更新、sharded RDT、M2N、LoadPlan、多来源广播、E2E 复用、Weight Checker、LoRA 更新九项工作拆分。
   - [短期任务清单（2026-12-05）](rfc_research/vLLM-Ascend权重更新短期任务清单-20261205.md)：本轮确认的 9 项工作、短期交付、相关 PR / Issue、推进依赖与验收要求。
