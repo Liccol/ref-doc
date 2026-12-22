@@ -1,5 +1,7 @@
 # [RFC]: Weight Transfer Roadmap Q1 2027
 
+Published RFC: [vllm-project/vllm-ascend#27712](https://github.com/vllm-project/vllm-ascend/issues/27712) (author: Liccol).
+
 ## Motivation
 
 An RL job updates its rollout engine throughout training. A successful synchronization must deliver the intended policy version, rebuild the runtime state consumed by NPU kernels, and make the next rollout use that version. Transfer completion alone does not establish correctness.
@@ -155,3 +157,4 @@ Status checked: **2026-12-22**.
 | Initial draft | 2026-12-22 | Consolidated #22836 and #27539 into a Q1 roadmap; mapped T1–T9, refreshed key source statuses, and added proposed milestones and acceptance gates. No upstream issue has been published by this task. |
 | Scope correction | 2026-12-22 | Reorganized the draft into the nine user-specified workstreams, in the requested order. Split sharded RDT/M2N and draft updates/Weight Checker; made LoadPlan and multi-source broadcast independent items without inventing issue numbers. Moved recovery into shared acceptance requirements and removed unconfirmed priorities/monthly schedules. |
 | Review follow-up | 2026-12-22 | Added concise common acceptance criteria, aligned summary rows 2/7 with the reordered sections, corrected the E2E wording, and made the status snapshot date explicit. Synchronized the Chinese translation with the revised English draft. |
+| Publication | 2026-12-22 | Published as [vllm-ascend#27712](https://github.com/vllm-project/vllm-ascend/issues/27712) under Liccol using the repository RFC template. The nine workstreams and common acceptance criteria are preserved; template headings and source links were adapted for the issue. |

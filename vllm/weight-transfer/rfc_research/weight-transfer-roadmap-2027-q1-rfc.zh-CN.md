@@ -2,6 +2,8 @@
 
 [English](weight-transfer-roadmap-2027-q1-rfc.md) | 简体中文
 
+已发布 RFC：[vllm-project/vllm-ascend#27712](https://github.com/vllm-project/vllm-ascend/issues/27712)，作者为 Liccol。
+
 > **讨论草稿。** 计划周期为 2027 年 1—3 月。资料状态核对日期为 2026 年 12 月 22 日。本文提出季度工作方向，不代表宣布支持，也不分配未经确认的负责人。
 >
 > 参考 [2026 年 Q4 RL 路线图 #19613](https://github.com/vllm-project/vllm-ascend/issues/19613) 的跟踪结构，本 RFC 将 Q1 权重更新工作划分为九项：Direct Reload、草稿模型更新、sharded RDT、M2N、LoadPlan、多来源广播、可复用 E2E 测试、Weight Checker 和 LoRA 更新。详细设计继续保留在各项对应的 RFC 中。
@@ -164,3 +166,4 @@ CC：Weight Transfer、RL、模型加载、NPU 运行时、ACLGraph、量化、�
 | 范围修订 | 2026-12-22 | 按用户明确的九项工作及顺序重新组织。拆开 sharded RDT/M2N、草稿更新/Weight Checker；LoadPlan 和多来源广播独立成项，未编造 issue 编号。恢复要求归入公共验收，移除未确认的优先级和月度排期。 |
 | 中文翻译 | 2026-12-22 | 基于英文稿 `3f78074` 增加完整中文译稿，保留九项工作、交付、依赖、验收和资料状态；建立中英文互链。 |
 | 审阅补充 | 2026-12-22 | 补充精简公共验收，按调整后的章节顺序统一汇总表第 2/7 项，修正英文 E2E 表述并明确状态快照日期。中文同步最新英文的章节顺序和精简内容。 |
+| 正式发布 | 2026-12-22 | 使用 Liccol 账号，按仓库 RFC 模板发布为 [vllm-ascend#27712](https://github.com/vllm-project/vllm-ascend/issues/27712)。保留九项工作及公共验收内容，按 issue 模板调整标题层级和来源链接。 |
