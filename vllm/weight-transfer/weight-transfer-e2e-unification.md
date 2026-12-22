@@ -53,6 +53,54 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 [查看高清长图](assets/e2e/qwen38-call-flow.png) · [矢量图](assets/e2e/qwen38-call-flow.svg) · [编辑 draw.io 源文件](assets/e2e/qwen38-call-flow.drawio) · [按步骤查模型差异](#模型差异)
 
+<details>
+<summary><strong>图片加载失败？展开完整流程表（含 18 个调用节点和源码位置）</strong></summary>
+
+**一   用例收集与执行      /      产物：测试参数  ·  case、packed、reload_mode**
+
+| Qwen3.8 IPC 主流程 | 模型与后端差异 |
+| --- | --- |
+| **01  收集测试用例**<br>pytest_qwen38_flash_reload_cases()<br>调用 pytest_model_cases() 展开测试组合<br><sub>test_qwen_ipc.py:18–21 · case.py:691</sub> | **Qwen3.8 只测一种组合**<br>IPC 传输，不打包，按层重载<br>Qwen3.5 还覆盖 HCCL 和直接重载<br><sub>case.py:679–699</sub> |
+| **01  执行测试用例**<br>test_npu_ipc_weight_transfer_transaction()<br>pytest 传入模型配置、打包方式和重载模式<br><sub>test_qwen_ipc.py:22–23</sub> | **Qwen3.8 的测试配置**<br>QWEN38_CASE 指定缩模规则和权重源工厂<br>这里只传入配置，尚未创建权重源<br><sub>case.py:179–215</sub> |
+| **01  启动 IPC 权重更新测试**<br>run_npu_ipc_weight_transfer_transaction()<br>先为训练侧创建权重源，再准备参考结果<br><sub>npu_ipc.py:123–157</sub> | **Kimi-K3 要验证不同权重之间的切换**<br>distinct_updates=True 让两轮使用不同种子<br>Qwen3.8 则重复加载同一份权重 A<br><sub>npu_ipc.py:146–155</sub> |
+
+**二   构造权重源      /      产物：权重源、ParamMeta 清单和特殊 Buffer**
+
+| Qwen3.8 IPC 主流程 | 模型与后端差异 |
+| --- | --- |
+| **02  创建模型权重源**<br>make_weight_source(case, device)<br>有专用工厂就调用，否则使用公共随机权重源<br><sub>weight_source.py:1120–1127</sub> | **Qwen3.8 只定制特殊 Buffer**<br>_qwen38_weight_source() 创建 Qwen38WeightSource<br>Step5 和 DeepSeek V4.1 各有独立的权重源<br><sub>case.py:96 / 169 / 259</sub> |
+| **02  加载并精简模型配置**<br>AutoConfig.from_pretrained()<br>用 _apply_hf_overrides() 缩减测试模型规模<br><sub>weight_source.py:264–276</sub> | **Qwen3.8 只用文本配置推导权重**<br>构造时读取 text_config，缩减层数和 PLE 词表<br>推理服务保留完整架构和位置编码配置<br><sub>case.py:179–215</sub> |
+| **03  构造模型结构**<br>AutoModelForCausalLM.from_config()<br>根据配置构造无实际权重的模型，暂不分配权重存储<br><sub>weight_source.py:278–290</sub> | **GLM Flash 缺自动映射，Kimi 直接算形状**<br>GLM 用 build_glm53_flash_meta_model() 构造模型<br>Kimi 用 kimi_k3_parameter_shapes() 直接计算形状<br><sub>checkpoint_adapters.py:266 / 356</sub> |
+| **03  获取模型权重布局**<br>named_parameters() · named_buffers()<br>读取参数和 Buffer 的名称、形状和类型等信息<br><sub>weight_source.py:287–293</sub> | **DeepSeek V4.1 和 Step5 从哪里获取布局**<br>V4.1 从分片头读取形状，重新计算 Engram 行数<br>Step5 调用 _step5_meta_layout() 在独立进程构造模型<br><sub>weight_source.py:662 / 934 / 1038</sub> |
+| **03  生成模型特有的 Buffer**<br>_fixed_buffer_values()<br>按模型规则生成特殊数据，后续直接复用<br><sub>weight_source.py:291–293</sub> | **Qwen3.8 PLE 要保证哈希寻址正确**<br>_build_layer_multipliers() 计算哈希乘数<br>同时保存各个头的词表大小和偏移量<br><sub>weight_source.py:457–479</sub> |
+| **04  转换为 checkpoint 权重布局**<br>_checkpoint_name() → checkpoint_param_expander()<br>按存储格式拆分融合参数、改名并调整形状<br><sub>weight_source.py:295–311</sub> | **GLM Flash 与 MiniMax 的拆分规则不同**<br>GLM 将 KDA 卷积拆成 Q、K、V 并映射名称<br>MiniMax 单独拆分稠密层和共享专家的权重<br><sub>checkpoint_adapters.py:255–294</sub> |
+| **04  生成完整的权重清单**<br>ParamMeta(name, dtype, shape)<br>补充参数和 Buffer，检查重名，按序列出权重<br><sub>weight_source.py:312–334</sub> | **Vision 补充参数，Draft 调整整张清单**<br>deepseek_v4_vision_params() 补入视觉参数<br>Draft 省略共享参数，补充自己的投影或预测头<br><sub>checkpoint_adapters.py:87–212</sub> |
+
+**三   准备参考结果      /      产物：临时 checkpoint 和参考推理结果 R(A)**
+
+| Qwen3.8 IPC 主流程 | 模型与后端差异 |
+| --- | --- |
+| **05  准备参考模型的权重文件**<br>reference_signature() → fixed_startup_checkpoint()<br>未命中缓存时创建临时目录，准备配置和分词器<br><sub>reference_check.py:134–188 · weight_source.py:1132</sub> | **Qwen3.8 将权重分片写入磁盘**<br>write_checkpoint() 调用 _write_sharded_safetensors()<br>按 2 GiB 的分片上限写入权重并生成索引<br><sub>case.py:214 · weight_source.py:426–439</sub> |
+| **05  生成随机权重并保存**<br>iter_full() → __iter__() → _make_tensor()<br>按参数名和种子生成权重，特殊 Buffer 直接复用<br><sub>weight_source.py:363–393</sub> | **Step5 写盘时不占用 NPU 存放权重**<br>_cpu_tensors() 在 CPU 上逐个生成张量<br>在线发送时才由 iter_full() 搬到 NPU<br><sub>weight_source.py:1091–1105</sub> |
+| **06  获取正确的推理结果**<br>generation_signature()<br>从文件正常加载模型，记录文本和逐 token 对数概率<br><sub>reference_check.py:134–188 / 213–258</sub> | **Kimi-K3 为两份权重分别获取参考结果**<br>先获取 R(B)，再获取 R(A)，两者应可区分<br>才能发现第二轮误用了第一轮权重<br><sub>npu_ipc.py:146–157</sub> |
+
+**四   启动待更新服务      /      产物：在线模型、更新前的输出和传输引擎**
+
+| Qwen3.8 IPC 主流程 | 模型与后端差异 |
+| --- | --- |
+| **07  启动待更新的推理服务**<br>weight_transfer_servers() → rlhf_server()<br>用占位权重 dummy 启动，记录更新前的输出<br><sub>reference_check.py:276–305</sub> | **Draft 需要保留主模型**<br>run_draft_weight_transfer() 同时加载主模型和 Draft<br>记录初始状态，以便恢复后比对<br><sub>draft.py:137–224</sub> |
+| **08  初始化权重传输环境**<br>_ipc_trainer_peer() · trainer_init()<br>启动训练进程、建立通信组并初始化传输引擎<br><sub>npu_ipc.py:69–109 / 165–190</sub> | **HCCL 使用独立训练卡**<br>create_hccl_trainer() 初始化训练端<br>IPC 则由训练进程与推理进程共用设备<br><sub>hccl.py:98–118</sub> |
+
+**五   权重更新与验证      /      产物：每轮推理结果和校验结论**
+
+| Qwen3.8 IPC 主流程 | 模型与后端差异 |
+| --- | --- |
+| **09  生成并发送新权重**<br>post_control() → engine.send_weights()<br>暂停推理，释放显存，唤醒权重后按相同规则生成并发送<br><sub>npu_ipc.py:192–208</sub> | **Draft 只更新指定模型**<br>_send_draft_ipc_update() 只发送 Draft 权重<br>避免深度休眠丢弃主模型权重<br><sub>npu_ipc.py:253–258</sub> |
+| **09  恢复推理并记录结果**<br>empty_cache() → barrier() → 唤醒 KV Cache<br>两端释放临时显存后，用相同输入再次推理<br><sub>npu_ipc.py:215–224</sub> | **DeepSeek Vision 和 Step5 要验证视觉权重**<br>generation_signature() 同时使用图片输入<br>仅用文本无法检验视觉部分是否正确更新<br><sub>case.py:131 / 356 · reference_check.py:213</sub> |
+| **10  验证每轮更新是否正确**<br>assert_weight_update_matches_reference()<br>初始结果应与参考不同，两轮更新后均应匹配 R(A)<br><sub>reference_check.py:309–333</sub> | **DFlash 还要检查推理实际使用的派生张量**<br>snapshot_draft_context_projections() 采集摘要和地址<br>对照参考内容，确认在线存储地址保持稳定<br><sub>reference_check.py:420–440 · draft.py:249–273</sub> |
+
+</details>
+
 ![Qwen3.8 IPC 从用例收集到逐轮推理校验，右侧为模型适配](assets/e2e/qwen38-call-flow.png)
 
 ### 为什么后端和角色要保留独立流程
@@ -684,3 +732,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 改用 Qwen3.8 IPC 单条调用链长图，展开权重源内部步骤，标注文件行号和模型适配。 | 53f221fd7 |
 | 2026-12-22 | 按十步重排模型适配和复用边界，合并重复流程表，将图片入口移至长图上方。 | 53f221fd7 |
 | 2026-12-22 | 长图按五个阶段标注产物，展开模型构造、特殊 Buffer、布局转换和权重清单生成，区分写盘与在线发送。 | 53f221fd7 |
+| 2026-12-22 | 在长图上方提供从 draw.io 提取的完整流程表，无需访问图片服务器。 | 53f221fd7 |
