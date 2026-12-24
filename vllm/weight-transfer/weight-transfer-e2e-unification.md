@@ -298,6 +298,20 @@ cases = [
 <details>
 <summary>展开实测数据、环境与历次分支调整</summary>
 
+### 2026-12-24 合并 main 8163b83ad 后的 A3 回归（3997c9f78）
+
+[阶段一 PR](https://github.com/vllm-project/vllm-ascend/pull/26932) 的 [GitHub CI](https://github.com/vllm-project/vllm-ascend/actions/runs/51574108127) 通过，ci-basic、ci-e2e 和 ci-gate 均为 success。此次未在私有 A5 复测。
+
+| A3 本地结果 | vLLM c966421b | v0.35.0 |
+| --- | --- | --- |
+| Weight Transfer UT | 202 通过 | 198 通过、4 跳过 |
+| 此前 CI 失败的两组 UT | 22 通过 | 22 通过 |
+| E2E 首轮 | 16 通过、2 失败、11 跳过 | 16 通过、2 失败、11 跳过 |
+| 使用本地模型目录复测后，按节点去重 | 18 通过、11 跳过 | 18 通过、11 跳过 |
+| 下节三项独立 runner 验证 | 3 通过 | 3 通过 |
+
+使用空工作目录时，GLM-5.1 在 ModelScope 国内站获取文件列表返回 404，Qwen3.8 远端加载器请求仓内缺失的 processor_config.json。两处都发生在 dummy 服务启动期间。未修改的 main 8163b83ad 配套 c966421b 在同机复现了两处错误。上次工作目录已有本地模型资产。两版使用对应本地目录都通过，GLM-5.1 切换 ModelScope 国际站也通过。未修改测试或跳过标记。
+
 ### 2026-12-24 A3 双版本专项补验（1ab38ebc9）
 
 在 main 配套 1d2250209 和 v0.35.0 上分别调用公共 runner，6 次均通过。GLM-5.3 Flash 开启前缀缓存，使用 IPC unpacked A→B。Qwen3.5 使用 packed，IPC layerwise 验证 A→B，HCCL direct 验证 A→B→A。每轮推理均匹配对应的冷启动结果，且 A、B 输出不同。
@@ -822,3 +836,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-24 | 补齐阶段一合并后的 Step5 A5 双版本原用例和 A/B 验证。 | 1ab38ebc9 |
 | 2026-12-24 | 补齐阶段一 v0.35.0 A3 验证及源码核对记录。 | 1ab38ebc9 |
 | 2026-12-24 | 补充双版本 GLM A/B、Qwen packed IPC 与 HCCL 验证。 | 1ab38ebc9 |
+| 2026-12-24 | 同步阶段一合并 main 后的双版本回归、远端资产基线对照和 CI 结果。 | 3997c9f78 |
