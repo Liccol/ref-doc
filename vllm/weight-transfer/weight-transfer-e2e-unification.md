@@ -298,6 +298,14 @@ cases = [
 <details>
 <summary>展开实测数据、环境与历次分支调整</summary>
 
+### 2026-12-24 vLLM v0.35.0 A3 补验（1ab38ebc9）
+
+阶段一 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 配套 vLLM v0.35.0（4cc0dd4cb）。A3 E2E 使用隔离目录，核对了 vllm_ascend、tests/e2e 和 vllm 的 Python 文件哈希（排除生成的 _version.py）。pytest 与推理服务均优先加载该目录，原生扩展和算子沿用容器版本。
+
+- UT 通过 198 项，跳过 4 项。该版本尚未支持 vLLM #69034 引入的训练端暂停功能。
+- A3 E2E 通过 18 项，跳过 11 项。IPC Target、HCCL Target、IPC Draft、HCCL Draft 的通过数分别为 12、2、2、2，跳过数分别为 2、1、2、6。
+- 加上 A5 Step5，两个配套版本各通过 19 项，跳过 11 项，无失败。7 项 packed 和 4 项 DeepSeek Draft 沿用仓内跳过标记。
+
 ### 2026-12-24 Step5 A5 补验（1ab38ebc9）
 
 [阶段一 PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 合并 main 后，在 Ascend 950DT 上用两卡 TP2、IPC unpacked、layerwise 测试 Step-5-Preview-BF16 缩模用例。软件环境同下方 A3，复用 A5 容器的原生扩展。执行 `python -m pytest -vs -rs tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_step5_ipc.py`，另用同一执行器设置 `distinct_updates=True`。
@@ -806,3 +814,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-23 | 关联第二阶段草稿 [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814)，记录入口实现、双版本对比、节点名称变化和 GLM 合并注意事项。 | 200970245 |
 | 2026-12-24 | 补充第一阶段合并 main 后的 A3 验证结果及跳过范围。 | 1ab38ebc9 |
 | 2026-12-24 | 补齐阶段一合并后的 Step5 A5 双版本原用例和 A/B 验证。 | 1ab38ebc9 |
+| 2026-12-24 | 补齐阶段一 v0.35.0 A3 验证及源码核对记录。 | 1ab38ebc9 |
