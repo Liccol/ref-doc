@@ -298,6 +298,17 @@ cases = [
 <details>
 <summary>展开实测数据、环境与历次分支调整</summary>
 
+### 2026-12-24 Step5 A5 补验（1ab38ebc9）
+
+[阶段一 PR #26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 合并 main 后，在 Ascend 950DT 上用两卡 TP2、IPC unpacked、layerwise 测试 Step-5-Preview-BF16 缩模用例。软件环境同下方 A3，复用 A5 容器的原生扩展。执行 `python -m pytest -vs -rs tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_step5_ipc.py`，另用同一执行器设置 `distinct_updates=True`。
+
+| vLLM 配套 | 原用例 A/A | 额外 A/B |
+| --- | --- | --- |
+| main 配套 1d2250209 | 通过，309.28 秒 | 通过 |
+| v0.35.0（4cc0dd4cb） | 通过，316.01 秒 | 通过 |
+
+每次完成两轮更新和图文推理。A/B 逐轮匹配可区分的冷加载结果。退出时有共享内存清理告警，结束后未观察到 NPU 残留进程。main 配套合计 19 个默认启用节点通过、11 个跳过。额外 A/B 不计入节点数。
+
 ### 2026-12-24 第一阶段合并 main 后的 A3 回归
 
 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 合入 main `d63ce69e0` 后的 [1ab38ebc9](https://github.com/Liccol/vllm-ascend/commit/1ab38ebc9ebb7140c7952beaca15c9135eb044bd)，配套 vLLM `1d22502093e57b0b8edbe2a4ee9d5c5ad42c80c2`。使用隔离源码及容器已安装的原生扩展。Ascend A3 每组两卡，IPC Target TP2，HCCL Target TP1 加独立训练卡。CANN 9.3.0.P253、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216、Transformers 5.19.0。
@@ -310,7 +321,7 @@ cases = [
 | IPC Draft | 2 | 2 |
 | HCCL Draft | 2 | 6 |
 
-E2E 收集 29 项，18 通过、11 跳过、0 失败。7 项因 packed 跨 chunk 同步风险跳过，4 项因 DeepSeek Draft 既有 CI 问题跳过。首轮隔离目录缺少自定义算子路径，接入容器已有 lib 和 _cann_ops_custom/vendors 后，完整复跑 GLM、Kimi、Qwen、DeepSeek V4.1 的 IPC Target 文件，按最后一次结果统计。没有修改用例或解除跳过。未跑 A5 Step5 及 release 配套，旧提交的 A5 结果见下节。
+E2E 收集 29 项，18 通过、11 跳过、0 失败。7 项因 packed 跨 chunk 同步风险跳过，4 项因 DeepSeek Draft 既有 CI 问题跳过。首轮隔离目录缺少自定义算子路径，接入容器已有 lib 和 _cann_ops_custom/vendors 后，完整复跑 GLM、Kimi、Qwen、DeepSeek V4.1 的 IPC Target 文件，按最后一次结果统计。没有修改用例或解除跳过。本表仅统计 A3 main 配套，A5 双版本结果见上节。
 
 ```bash
 export PYTHONPATH="$PWD:$PYTHONPATH" VLLM_USE_MODELSCOPE=True VLLM_RL_TEST_DEVICE_INDEX=0
@@ -794,3 +805,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-23 | 将重构方案按五个阶段重排，分别列出代码位置、收益与验收标准，区分流程精简和校验增强。 | 53f221fd7 |
 | 2026-12-23 | 关联第二阶段草稿 [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814)，记录入口实现、双版本对比、节点名称变化和 GLM 合并注意事项。 | 200970245 |
 | 2026-12-24 | 补充第一阶段合并 main 后的 A3 验证结果及跳过范围。 | 1ab38ebc9 |
+| 2026-12-24 | 补齐阶段一合并后的 Step5 A5 双版本原用例和 A/B 验证。 | 1ab38ebc9 |
