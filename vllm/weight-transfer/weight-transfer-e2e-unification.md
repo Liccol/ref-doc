@@ -298,6 +298,29 @@ cases = [
 <details>
 <summary>展开实测数据、环境与历次分支调整</summary>
 
+### 2026-12-24 第一阶段合并 main 后的 A3 回归
+
+[#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 合入 main `d63ce69e0` 后的 [1ab38ebc9](https://github.com/Liccol/vllm-ascend/commit/1ab38ebc9ebb7140c7952beaca15c9135eb044bd)，配套 vLLM `1d22502093e57b0b8edbe2a4ee9d5c5ad42c80c2`。使用隔离源码及容器已安装的原生扩展。Ascend A3 每组两卡，IPC Target TP2，HCCL Target TP1 加独立训练卡。CANN 9.3.0.P253、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216、Transformers 5.19.0。
+
+| 范围 | 通过 | 跳过 |
+| --- | ---: | ---: |
+| Weight Transfer UT | 202 | 0 |
+| IPC Target，含新增 Kimi-K3.1 | 12 | 2 |
+| HCCL Target | 2 | 1 |
+| IPC Draft | 2 | 2 |
+| HCCL Draft | 2 | 6 |
+
+E2E 收集 29 项，18 通过、11 跳过、0 失败。7 项因 packed 跨 chunk 同步风险跳过，4 项因 DeepSeek Draft 既有 CI 问题跳过。首轮隔离目录缺少自定义算子路径，接入容器已有 lib 和 _cann_ops_custom/vendors 后，完整复跑 GLM、Kimi、Qwen、DeepSeek V4.1 的 IPC Target 文件，按最后一次结果统计。没有修改用例或解除跳过。未跑 A5 Step5 及 release 配套，旧提交的 A5 结果见下节。
+
+```bash
+export PYTHONPATH="$PWD:$PYTHONPATH" VLLM_USE_MODELSCOPE=True VLLM_RL_TEST_DEVICE_INDEX=0
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -m pytest -q -rs tests/ut/distributed/weight_transfer
+p=tests/e2e/pull_request/two_card/rlhf/weight_transfer
+python -m pytest --collect-only -q "$p" --ignore="$p/ipc/target/test_step5_ipc.py"
+# 按文件分配空闲卡对，复跑用对应文件的完整节点列表
+ASCEND_RT_VISIBLE_DEVICES=0,1 python -m pytest -vs -rs "$p/ipc/target/test_glm_ipc.py"
+```
+
 ### 2026-12-22 Step5 补验完成（53f221fd7）
 
 Ascend 950DT，Step-5-Preview-BF16 精简 VL 模型，TP2、IPC unpacked、layerwise。vLLM 99330f377 和 v0.35.0 原用例分别通过，耗时 316.85 秒、528.17 秒。tag 包含下载，耗时不可直接比较。两版另跑不同权重 A/B，均通过。四次运行各完成两轮更新和文本、图像推理。A/B 冷加载输出可区分，更新结果逐轮匹配。下文 A5 待验证为此前历史状态。
@@ -770,3 +793,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-22 | 模型差异按长图五阶段、18 个调用节点排列，移除派生状态独立章节。 | 53f221fd7 |
 | 2026-12-23 | 将重构方案按五个阶段重排，分别列出代码位置、收益与验收标准，区分流程精简和校验增强。 | 53f221fd7 |
 | 2026-12-23 | 关联第二阶段草稿 [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814)，记录入口实现、双版本对比、节点名称变化和 GLM 合并注意事项。 | 200970245 |
+| 2026-12-24 | 补充第一阶段合并 main 后的 A3 验证结果及跳过范围。 | 1ab38ebc9 |
