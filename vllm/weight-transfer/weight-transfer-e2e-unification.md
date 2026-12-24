@@ -298,6 +298,12 @@ cases = [
 <details>
 <summary>展开实测数据、环境与历次分支调整</summary>
 
+### 2026-12-24 A3 双版本专项补验（1ab38ebc9）
+
+在 main 配套 1d2250209 和 v0.35.0 上分别调用公共 runner，6 次均通过。GLM-5.3 Flash 开启前缀缓存，使用 IPC unpacked A→B。Qwen3.5 使用 packed，IPC layerwise 验证 A→B，HCCL direct 验证 A→B→A。每轮推理均匹配对应的冷启动结果，且 A、B 输出不同。
+
+[执行方法见 #26932](https://github.com/vllm-project/vllm-ascend/pull/26932)。这些结果单独统计，未修改 pytest 跳过标记。每种 packed 组合在每个版本只跑了一次，无法排除跨流加载时偶发的乱序。
+
 ### 2026-12-24 vLLM v0.35.0 A3 补验（1ab38ebc9）
 
 阶段一 [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 配套 vLLM v0.35.0（4cc0dd4cb）。A3 E2E 使用隔离目录，核对了 vllm_ascend、tests/e2e 和 vllm 的 Python 文件哈希（排除生成的 _version.py）。pytest 与推理服务均优先加载该目录，原生扩展和算子沿用容器版本。
@@ -815,3 +821,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-24 | 补充第一阶段合并 main 后的 A3 验证结果及跳过范围。 | 1ab38ebc9 |
 | 2026-12-24 | 补齐阶段一合并后的 Step5 A5 双版本原用例和 A/B 验证。 | 1ab38ebc9 |
 | 2026-12-24 | 补齐阶段一 v0.35.0 A3 验证及源码核对记录。 | 1ab38ebc9 |
+| 2026-12-24 | 补充双版本 GLM A/B、Qwen packed IPC 与 HCCL 验证。 | 1ab38ebc9 |
