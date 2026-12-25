@@ -165,7 +165,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 | 阶段 | 要解决的问题 | 推进建议与进度 |
 | --- | --- | --- |
 | [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已合入 main（`8ba0c9a10`） |
-| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已统一 Target 和 Draft 入口，双版本收集对比通过 |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已统一 Target 和 Draft 入口，双版本收集对比及 [A3 回归](#2026-12-25-第二阶段补齐-draft-入口35aac3f30)通过 |
 | [三、统一权重生成流程](#第三阶段统一权重生成流程) | 同一 seed 写盘和发送的权重是否一致？ | 从 [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 只迁移生成逻辑，固定参数顺序、内容和分片，沿用原执行器 |
 | [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 每轮发送什么，如何判定实际生效？ | 沿用原服务和轮次，先统一 Target 循环与断言，保留后端执行差异和 Draft 专项检查 |
 | [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些启动、写盘和观测可以省掉？ | 使用已核对的权重和断言评估服务复用。Draft 文件复用、冷启动排查可独立推进 |
@@ -327,7 +327,18 @@ cases = [
 
 `af1ee9f0d` 删除未使用的 `DRAFT_MODEL_CASES` 与 UT 别名 `CASE`。`35aac3f30` 统一 Draft 参数化，未改执行器或权重校验逻辑。
 
-对比上游 `32990265a`、Target 版本 `5857e1f0d` 和最新提交，vLLM `c966421b` 与 v0.35.0 的 12 个 Draft 节点在 ID、顺序、实际调用参数和标记上完全一致。相对 Target 版本，全部 30 个节点保持一致，仍有 11 项标记跳过。最新提交 UT 分别通过 202 项、198 项，后者另有 4 项跳过。35 个相关文件通过三种 Python 目标版本的 mypy。DeepSeek Draft 按原标记跳过，Qwen Draft 实机复测等待 A3 资源。
+对比上游 `32990265a`、Target 版本 `5857e1f0d` 和最新提交，vLLM `c966421b` 与 v0.35.0 的 12 个 Draft 节点在 ID、顺序、实际调用参数和标记上完全一致。相对 Target 版本，全部 30 个节点保持一致，仍有 11 项标记跳过。35 个相关文件通过三种 Python 目标版本的 mypy。
+
+**A3 实机回归完成。** [阶段二提交 35aac3f30](https://github.com/Liccol/vllm-ascend/commit/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62) 在 Ascend A3 上按文件分配双卡。核对了隔离目录中的 Ascend 生产及测试 Python 源码和两套 vLLM Python 源码，沿用容器已有原生扩展。CANN 9.3.0.P253、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216、Transformers 5.19.0。Qwen、GLM-5.1 使用本地模型缓存。
+
+| vLLM | Weight Transfer UT | IPC Target TP2 | HCCL Target TP1 + 独立训练卡 | IPC / HCCL Draft | A3 E2E 合计 | 额外验证 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `c966421b` | 202 通过 | 12 通过 | 2 通过 | 各 2 通过 | 18 通过、11 跳过、0 失败 | 3 通过 |
+| v0.35.0 `4cc0dd4cb` | 198 通过、4 跳过 | 12 通过 | 2 通过 | 各 2 通过 | 18 通过、11 跳过、0 失败 | 3 通过 |
+
+两套配套均执行 `TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -m pytest -q -rs tests/ut/distributed/weight_transfer`，并在 `tests/e2e/pull_request/two_card/rlhf/weight_transfer` 下对 11 个 A3 文件逐一执行 `python -m pytest -vs -rs <文件>`。A5 Step5 只收集。保留 7 个 packed 和 4 个 DeepSeek Draft 跳过。v0.35.0 另有 4 个 UT 依赖较新的训练端暂停逻辑。
+
+额外直接调用执行器验证 GLM-5.3 Flash unpacked IPC A/B、Qwen3.5 packed IPC layerwise A/B、Qwen3.5 packed HCCL direct A/B/A。各轮均匹配独立参考。单次通过不能排除 packed 跨 chunk 偶发乱序。双版本并发回归与专项合计用时 21 分 37 秒，未运行单服务性能实验。本地日志归档为 `A3-27814-35aac3f30/regression.tar.gz`。
 
 ### 2026-12-25 阶段二同步 main 后的 A3 验证（5857e1f0d）
 
@@ -882,3 +893,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-25 | 第一阶段已合入，更新第二阶段入口、节点改名及双版本 A3 验证。 | 5857e1f0d |
 | 2026-12-25 | 统一 Draft 入口，清理未用定义并核对三份代码的双版本参数记录。 | 35aac3f30 |
 | 2026-12-25 | 补充 CI 与 190 启动耗时、单服务实验及保留覆盖。建议提前实验，正式重构按三、五、四推进。 | 35aac3f30（设计调整） |
+| 2026-12-25 | 补齐第二阶段 A3 双版本 UT、Target、Draft 和专项验证记录，性能实验暂缓。 | 35aac3f30 |
