@@ -2,7 +2,7 @@
 
 **重构目标**　让新增模型只声明权重布局、特殊取值和测试组合。公共代码负责生成权重、准备参考结果和逐轮校验。IPC 与 HCCL 各自管理通信和显存。
 
-**设计基线**　2026-12-22，[#26932 当前提交 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer)，关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。本次仅重构 E2E，保持生产接口、测试覆盖和跳过策略不变。
+**设计基线**　2026-12-22，[#26932 设计时提交 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer)，关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。本次仅重构 E2E，保持生产接口、测试覆盖和跳过策略不变。
 
 [用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
 
@@ -164,8 +164,8 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 | 阶段 | 要解决的问题 | 设计基线上的进度 |
 | --- | --- | --- |
-| [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已提交 |
-| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已提交，双版本收集与调用对比通过 |
+| [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已合入 main（`8ba0c9a10`） |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已同步 main，A3 双版本回归通过 |
 | [三、统一权重生成流程](#第三阶段统一权重生成流程) | 不同模型如何共用生成和写盘逻辑？ | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿待对齐 |
 | [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些准备工作可以少做一次？ | 待实施 |
 | [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 如何发现某一轮仍在使用旧权重？ | 待实施 |
@@ -184,7 +184,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 第二阶段：统一测试入口
 
-**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 基于上游 main `bfb72e00a` 单独提交，仅修改 8 个 Target 入口和公共参数函数。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
+**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已合并 main `32990265a`，修改 8 个 Target 入口和公共参数函数。原有 UT 直接引用 `QWEN35_CASE`，不再依赖模型列表的首项。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
 
 **优化方案**　删除 Qwen 包装函数和隐式开关。由 `pytest_model_cases()` 接收四个参数，一次展开一组有效组合。IPC 和 HCCL 在各自文件中绑定执行器。MiniMax 两个测试函数合并为参数化用例，DeepSeek 将重载模式从外层装饰器移入同一组参数。以 Qwen3.5 IPC 为例，分两次声明可避免意外增加 packed + direct。
 
@@ -202,22 +202,20 @@ cases = [
 ]
 ```
 
-**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/common/rlhf/weight_transfer/case.py#L599-L625) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/200970245371dc53f5a5ac21dec39f31a514c966/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29)
+**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/common/rlhf/weight_transfer/case.py#L673-L698) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29)
 
 **预期收益**　新增模型只需声明有效组合，测试 ID、模型标记和跳过原因由公共函数生成。
 
 **验收标准**　逐项比较实际调用和跳过原因，核对节点名称变化。保留 Kimi 的 `distinct_updates=True` 和 GLM 的默认重载。HCCL 要求显式重载模式。
 
-**验证结果**　对比 `bfb72e00a` 与 `200970245`。在 Ascend 容器中使用 Python 3.12.13、Transformers 5.19.0，运行 `python -m pytest -p entry_probe --collect-only -q tests/e2e/pull_request/two_card/rlhf/weight_transfer`。临时插件截获测试函数传给执行器的参数，补齐默认值，记录模型标记和跳过原因。常规收集去掉 `-p entry_probe`。
+**验证结果**　对比 main `32990265a` 和阶段二 `5857e1f0d`。临时 pytest 插件在收集时截获执行器入参并补齐默认值。两个版本的 18 个 Target 调用和 12 个 Draft 节点逐项一致，包括顺序、模型标记和跳过原因。A5 Step5 仅收集，未执行。
 
-| vLLM 配套 | 改造前 / 后 | 对比结果 |
-| --- | --- | --- |
-| main 配套 `f990bbe30` | 29 / 29 | 17 个 Target 调用一致，12 个 Draft 节点及标记一致，11 项标记跳过 |
-| v0.35.0 | 29 / 29 | 与 main 配套的对比结果相同 |
+| vLLM 配套 | 收集前 / 后 | Weight Transfer UT | A3 E2E | 独立验证 |
+| --- | --- | --- | --- | --- |
+| main 配套 `c966421b` | 30 / 30 | 202 通过 | 18 通过、11 跳过 | 3 通过 |
+| v0.35.0 `4cc0dd4cb` | 30 / 30 | 198 通过、4 跳过 | 18 通过、11 跳过 | 3 通过 |
 
-4 个节点名称变化。Kimi、Step5 增加 layerwise 后缀，MiniMax 两个节点改用参数化 ID。按文件调度的路径不变，按旧节点全名筛选时需要更新。此处仅验证收集和调用，未运行 NPU 权重传输或推理。改动文件通过 Ruff、编译和差异检查，Windows 全量格式检查受工具和路径问题影响未通过。
-
-**合入顺序**　#27814 与创建时的 main 无冲突。与第一阶段 `53f221fd7` 试合并时，`case.py` 和 `test_glm_ipc.py` 有冲突。第一阶段合入后保留其 GLM 声明，套用第二阶段的四参数入口，再复核矩阵。第三阶段草稿只迁移权重源相关改动。
+5 个节点改名。Kimi K3、K3.1 和 Step5 增加 layerwise 后缀，MiniMax 两个函数改为参数化节点。文件调度路径不变，按旧节点全名筛选的命令需更新。已保留阶段一 GLM 声明。第三阶段只迁移权重源相关改动。
 
 ## 第三阶段：统一权重生成流程
 
@@ -292,6 +290,12 @@ cases = [
 以下记录按当时的提交保留。旧版第一阶段包含参数化，旧版 V4.1 关闭了 Engram，均不代表本文基线。
 
 ## 整改进度
+
+### 2026-12-25 阶段二同步 main 后的 A3 验证（5857e1f0d）
+
+在同一台 A3 上，每个用例分配两张卡。Qwen 与 GLM-5.1 使用本地模型目录。两个版本均完成 IPC、HCCL 的 Target 和 Draft 回归。沿用 7 项 packed 和 4 项 DeepSeek Draft 跳过原因。单独执行 GLM-5.3 Flash IPC unpacked A/B、Qwen3.5 packed IPC layerwise A/B、HCCL direct A/B/A，逐轮结果均匹配独立冷启动参考。单次通过不能排除偶发乱序。[复现命令与环境](https://github.com/vllm-project/vllm-ascend/pull/27814)
+
+修改文件通过 Ruff、编译和差异检查。Weight Transfer 相关 35 个文件通过 mypy 1.11.1 的 Python 3.10、3.11、3.12 检查。NPU 容器全仓 mypy 仍报错，包括依赖类型声明和容器内算子源码问题，与相同环境下 main 的诊断一致。
 
 第一阶段已补齐 A3 代表用例和 A5 Step5 双版本验证，未在同一提交跑完全部 29 个节点。
 
@@ -837,3 +841,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-24 | 补齐阶段一 v0.35.0 A3 验证及源码核对记录。 | 1ab38ebc9 |
 | 2026-12-24 | 补充双版本 GLM A/B、Qwen packed IPC 与 HCCL 验证。 | 1ab38ebc9 |
 | 2026-12-24 | 同步阶段一合并 main 后的双版本回归、远端资产基线对照和 CI 结果。 | 3997c9f78 |
+| 2026-12-25 | 第一阶段已合入，更新第二阶段入口、节点改名及双版本 A3 验证。 | 5857e1f0d |
