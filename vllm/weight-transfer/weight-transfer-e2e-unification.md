@@ -165,7 +165,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 | 阶段 | 要解决的问题 | 设计基线上的进度 |
 | --- | --- | --- |
 | [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已合入 main（`8ba0c9a10`） |
-| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已同步 main，A3 双版本回归通过 |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已统一 Target 和 Draft 入口，双版本收集对比通过 |
 | [三、统一权重生成流程](#第三阶段统一权重生成流程) | 不同模型如何共用生成和写盘逻辑？ | [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 草稿待对齐 |
 | [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些准备工作可以少做一次？ | 待实施 |
 | [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 如何发现某一轮仍在使用旧权重？ | 待实施 |
@@ -184,7 +184,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 第二阶段：统一测试入口
 
-**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已合并 main `32990265a`，修改 8 个 Target 入口和公共参数函数。原有 UT 直接引用 `QWEN35_CASE`，不再依赖模型列表的首项。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
+**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已合并 main `32990265a`，统一了 8 个 Target 入口和 4 个 Draft 入口。原有 UT 直接引用 `QWEN35_CASE`，不再依赖模型列表的首项。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
 
 **优化方案**　删除 Qwen 包装函数和隐式开关。由 `pytest_model_cases()` 接收四个参数，一次展开一组有效组合。IPC 和 HCCL 在各自文件中绑定执行器。MiniMax 两个测试函数合并为参数化用例，DeepSeek 将重载模式从外层装饰器移入同一组参数。以 Qwen3.5 IPC 为例，分两次声明可避免意外增加 packed + direct。
 
@@ -202,13 +202,15 @@ cases = [
 ]
 ```
 
-**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/common/rlhf/weight_transfer/case.py#L673-L698) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/5857e1f0d087865e609aa14674ad35b3e5c046ba/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29)
+**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/common/rlhf/weight_transfer/case.py#L671-L696) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29)
+
+**Draft 入口**　[pytest_draft_model_cases()](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/common/rlhf/weight_transfer/case.py#L699-L727) 统一生成 Qwen 和 DeepSeek 的模型标记与节点 ID。IPC 只传模型，HCCL 显式传入 `packed_modes=(False, True)`，按模型依次展开 unpacked 和 packed，保留 ACLGraph 后缀。DeepSeek 的文件级跳过规则和 Target 的 `skip_reason` 仍然有效。
 
 **预期收益**　新增模型只需声明有效组合，测试 ID、模型标记和跳过原因由公共函数生成。
 
 **验收标准**　逐项比较实际调用和跳过原因，核对节点名称变化。保留 Kimi 的 `distinct_updates=True` 和 GLM 的默认重载。HCCL 要求显式重载模式。
 
-**验证结果**　对比 main `32990265a` 和阶段二 `5857e1f0d`。临时 pytest 插件在收集时截获执行器入参并补齐默认值。两个版本的 18 个 Target 调用和 12 个 Draft 节点逐项一致，包括顺序、模型标记和跳过原因。A5 Step5 仅收集，未执行。
+**Target 版本实机记录**　对比 main `32990265a` 和阶段二 `5857e1f0d`。临时 pytest 插件在收集时截获执行器入参并补齐默认值。两个版本的 18 个 Target 调用和 12 个 Draft 节点逐项一致，包括顺序、模型标记和跳过原因。A5 Step5 仅收集，未执行。
 
 | vLLM 配套 | 收集前 / 后 | Weight Transfer UT | A3 E2E | 独立验证 |
 | --- | --- | --- | --- | --- |
@@ -290,6 +292,12 @@ cases = [
 以下记录按当时的提交保留。旧版第一阶段包含参数化，旧版 V4.1 关闭了 Engram，均不代表本文基线。
 
 ## 整改进度
+
+### 2026-12-25 第二阶段补齐 Draft 入口（35aac3f30）
+
+`af1ee9f0d` 删除未使用的 `DRAFT_MODEL_CASES` 与 UT 别名 `CASE`。`35aac3f30` 统一 Draft 参数化，未改执行器或权重校验逻辑。
+
+对比上游 `32990265a`、Target 版本 `5857e1f0d` 和最新提交，vLLM `c966421b` 与 v0.35.0 的 12 个 Draft 节点在 ID、顺序、实际调用参数和标记上完全一致。相对 Target 版本，全部 30 个节点保持一致，仍有 11 项标记跳过。最新提交 UT 分别通过 202 项、198 项，后者另有 4 项跳过。35 个相关文件通过三种 Python 目标版本的 mypy。DeepSeek Draft 按原标记跳过，Qwen Draft 实机复测等待 A3 资源。
 
 ### 2026-12-25 阶段二同步 main 后的 A3 验证（5857e1f0d）
 
@@ -842,3 +850,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-24 | 补充双版本 GLM A/B、Qwen packed IPC 与 HCCL 验证。 | 1ab38ebc9 |
 | 2026-12-24 | 同步阶段一合并 main 后的双版本回归、远端资产基线对照和 CI 结果。 | 3997c9f78 |
 | 2026-12-25 | 第一阶段已合入，更新第二阶段入口、节点改名及双版本 A3 验证。 | 5857e1f0d |
+| 2026-12-25 | 统一 Draft 入口，清理未用定义并核对三份代码的双版本参数记录。 | 35aac3f30 |
