@@ -323,6 +323,18 @@ cases = [
 
 ## 整改进度
 
+### 2026-12-25 独立精简 Weight Transfer UT（2825ca788）
+
+[UT 分支](https://github.com/Liccol/vllm-ascend/tree/workspace/weight-transfer-ut-cleanup) 基于上游 `16eaa27ee`，与阶段二入口 PR 分开。六处小样本 IPC 测试原来按默认值申请 1 GiB，最大输入只有 20 字节。改用 32 字节后，合并 UUID 检查，最终保留五处小缓冲区。分块和超限用例的容量、生产默认值均未改动。
+
+| 文件 | 静态展开 | 保留的检查 |
+| --- | ---: | --- |
+| [test_packed_tensor.py](https://github.com/Liccol/vllm-ascend/blob/2825ca788a35d038fdf962f188f892c39891d90a/tests/ut/distributed/weight_transfer/test_packed_tensor.py#L50) | 114 → 110 | 收发分别检查非零源 rank，单 chunk 检查 UUID 与句柄，三块切片的存储彼此独立且不与原缓冲区共用 |
+| [test_npu_ipc_engine.py](https://github.com/Liccol/vllm-ascend/blob/2825ca788a35d038fdf962f188f892c39891d90a/tests/ut/distributed/weight_transfer/test_npu_ipc_engine.py#L89) | 18 → 17 | 实际构造时传入 model 并检查基类收到的参数，另有位置传参的调用 |
+| [test_hccl_engine.py](https://github.com/Liccol/vllm-ascend/blob/2825ca788a35d038fdf962f188f892c39891d90a/tests/ut/distributed/weight_transfer/test_hccl_engine.py#L173) | 43 → 42 | 发送方覆盖两种打包模式，非发送方用非默认模式检查不发 RPC、不建组，并核对本地打包设置 |
+
+三个文件净减 71 行。核心 UT 目录按源码展开由 202 例减至 196 例。该分支未包含下方阶段二的两例精简。配套 vLLM 为 `cd32c411` 与 `v0.35.0`。仅做静态检查，未运行 UT 或 E2E，未测量内存或耗时。
+
 ### 2026-12-25 第二阶段精简参考结果 UT（65b89a73b）
 
 只改 [test_e2e_weight_transfer_oracle.py](https://github.com/Liccol/vllm-ascend/blob/65b89a73bbd901883051a8167322133176f6aff4/tests/ut/distributed/weight_transfer/test_e2e_weight_transfer_oracle.py#L64-L207)。[`07ba2dccb`](https://github.com/Liccol/vllm-ascend/commit/07ba2dccb1e1ca46a0c532b74389c8d3a87665a4) 用 IPC TP2 和 HCCL TP1 共用一套断言，比较冷加载与在线更新的启动参数，并检查两边都不能缺失的配置。[`65b89a73b`](https://github.com/Liccol/vllm-ascend/commit/65b89a73bbd901883051a8167322133176f6aff4) 用“文本与 token ID 混合输入”和“文本加图片”两组场景覆盖输入转换、顺序与图片请求。
@@ -901,3 +913,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-25 | 补充 CI 与 190 启动耗时、单服务实验及保留覆盖。建议提前实验，正式重构按三、五、四推进。 | 35aac3f30（设计调整） |
 | 2026-12-25 | 补齐第二阶段 A3 双版本 UT、Target、Draft 和专项验证记录，性能实验暂缓。 | 35aac3f30 |
 | 2026-12-25 | 合并参考服务启动参数检查，减少重复的输入组合，标注验证范围。 | 07ba2dccb、65b89a73b |
+| 2026-12-25 | 独立缩小 IPC 测试缓冲区，合并 6 例重复 UT，区分 main 和阶段二的统计基线。 | 2825ca788 |
