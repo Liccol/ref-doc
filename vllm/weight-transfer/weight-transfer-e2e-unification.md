@@ -165,7 +165,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 | 阶段 | 要解决的问题 | 推进建议与进度 |
 | --- | --- | --- |
 | [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已合入 main（`8ba0c9a10`） |
-| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 草稿已统一 Target 和 Draft 入口，双版本收集对比及 [A3 回归](#2026-12-25-第二阶段补齐-draft-入口35aac3f30)通过 |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已统一 Target 和 Draft 入口。[A3 双版本回归](#2026-12-25-第二阶段补齐-draft-入口35aac3f30)对应 `35aac3f30`，后续 UT 精简待验证 |
 | [三、统一权重生成流程](#第三阶段统一权重生成流程) | 同一 seed 写盘和发送的权重是否一致？ | 从 [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 只迁移生成逻辑，固定参数顺序、内容和分片，沿用原执行器 |
 | [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 每轮发送什么，如何判定实际生效？ | 沿用原服务和轮次，先统一 Target 循环与断言，保留后端执行差异和 Draft 专项检查 |
 | [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些启动、写盘和观测可以省掉？ | 使用已核对的权重和断言评估服务复用。Draft 文件复用、冷启动排查可独立推进 |
@@ -322,6 +322,12 @@ cases = [
 以下记录按当时的提交保留。旧版第一阶段包含参数化，旧版 V4.1 关闭了 Engram，均不代表本文基线。
 
 ## 整改进度
+
+### 2026-12-25 第二阶段精简参考结果 UT（65b89a73b）
+
+只改 [test_e2e_weight_transfer_oracle.py](https://github.com/Liccol/vllm-ascend/blob/65b89a73bbd901883051a8167322133176f6aff4/tests/ut/distributed/weight_transfer/test_e2e_weight_transfer_oracle.py#L64-L207)。[`07ba2dccb`](https://github.com/Liccol/vllm-ascend/commit/07ba2dccb1e1ca46a0c532b74389c8d3a87665a4) 用 IPC TP2 和 HCCL TP1 共用一套断言，比较冷加载与在线更新的启动参数，并检查两边都不能缺失的配置。[`65b89a73b`](https://github.com/Liccol/vllm-ascend/commit/65b89a73bbd901883051a8167322133176f6aff4) 用“文本与 token ID 混合输入”和“文本加图片”两组场景覆盖输入转换、顺序与图片请求。
+
+按源码展开参数，该文件由 10 例减至 8 例。参考结果缓存、Step5 下载、Vision Buffer 和 E2E 矩阵保持不变。仅做静态检查，未重跑 UT 或 E2E。下方实机记录对应精简前的提交。
 
 ### 2026-12-25 第二阶段补齐 Draft 入口（35aac3f30）
 
@@ -894,3 +900,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-25 | 统一 Draft 入口，清理未用定义并核对三份代码的双版本参数记录。 | 35aac3f30 |
 | 2026-12-25 | 补充 CI 与 190 启动耗时、单服务实验及保留覆盖。建议提前实验，正式重构按三、五、四推进。 | 35aac3f30（设计调整） |
 | 2026-12-25 | 补齐第二阶段 A3 双版本 UT、Target、Draft 和专项验证记录，性能实验暂缓。 | 35aac3f30 |
+| 2026-12-25 | 合并参考服务启动参数检查，减少重复的输入组合，标注验证范围。 | 07ba2dccb、65b89a73b |
