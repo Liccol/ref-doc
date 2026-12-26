@@ -8,7 +8,11 @@
 
 ## 主流程
 
-以 [Qwen3.8 IPC](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L18-L48) 为例。收集时，[`pytest_model_cases()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/case.py#L704-L729) 只展开参数。执行时，测试函数调用 [`run_npu_ipc_weight_transfer_transaction()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L108-L176)，此时才由 [`make_weight_source()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1144-L1152) 创建权重源。
+Target 的 IPC 和 HCCL 入口共用 [`pytest_model_cases()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/case.py#L704-L729) 展开组合。收集时只生成参数，执行测试时才调用 [`make_weight_source()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L1144-L1152) 创建权重源。两个后端分别声明用例。全套共 **23 个 Target、12 个 Draft**，含跳过项。
+
+### IPC
+
+[Qwen3.8 IPC 入口](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L36-L48) 调用 [`run_npu_ipc_weight_transfer_transaction()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L108-L176)。训练端与 TP2 推理服务共用两张卡，连续两次发送 A，检查每轮休眠、唤醒和重载后的推理结果。
 
 ```python
 pytest_model_cases(
@@ -20,19 +24,35 @@ pytest_model_cases(
 )
 ```
 
-IPC、HCCL 分别声明有效组合。Qwen3.5 BF16 分两组声明，unpacked 覆盖 `layerwise` 和 `direct`，packed 只覆盖 `layerwise`。GLM、MiniMax、DeepSeek V4 Vision 显式传入 `auto`，由运行时选择重载方式。
-
-共声明 **23 个 Target、12 个 Draft**，包含跳过项。保留模型标记、`skip_reason` 和 packed 跳过规则。
-
-![Qwen3.8 IPC 从收集用例到权重生效的八个步骤，左侧为主流程和关键方法，右侧为同一步骤的模型差异](assets/e2e/qwen38-call-flow.png)
+![Qwen3.8 IPC 从收集用例到逐轮校验，左侧为主流程和方法，右侧为模型差异](assets/e2e/qwen38-call-flow.png)
 
 [高清图](assets/e2e/qwen38-call-flow.png) · [矢量图](assets/e2e/qwen38-call-flow.svg) · [draw.io 源文件](assets/e2e/qwen38-call-flow.drawio)
+
+### HCCL
+
+[Qwen3.5 BF16 HCCL 入口](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L26-L45) 调用 [`run_hccl_weight_transfer_transaction()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/hccl.py#L47-L99)。训练端与 TP1 推理服务各用一张卡。在线服务启动后，调用 [`create_hccl_trainer()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/hccl.py#L102-L118) 建组，三轮更新复用同一个训练端。
+
+```python
+pytest_model_cases(
+    backend="hccl",
+    model_cases=(QWEN35_CASE,),
+    packed_modes=(False,),
+    reload_modes=("direct",),
+    update_sequence=(0, 1, 0),
+)
+```
+
+每轮由[公共循环](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L343-L369)暂停推理，HCCL 发送成功后恢复调度。第二轮推理必须匹配 B 的冷加载结果，第三轮必须再次匹配 A。
+
+![Qwen3.5 HCCL 从创建权重源、冷加载对照、建组到 A、B、A 三轮推理校验](assets/e2e/qwen35-hccl-flow.png)
+
+[高清图](assets/e2e/qwen35-hccl-flow.png) · [矢量图](assets/e2e/qwen35-hccl-flow.svg) · [draw.io 源文件](assets/e2e/qwen35-hccl-flow.drawio)
 
 ## 模型差异
 
 [有序权重清单](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L317-L387) 列出每个张量的名称、类型和形状。[写入 checkpoint](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L413-L438) 和 [在线发送](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L288-L299) 都按同一规则生成。在相同布局和设备上，参数名与种子决定随机权重的值，固定 Buffer 不随种子变化。
 
-| 图中步骤 | 公共处理 | 模型适配 |
+| IPC 图中步骤 | 公共处理 | 模型适配 |
 | --- | --- | --- |
 | 02 加载配置 | 读取配置，应用 `hf_overrides` 缩小模型 | Qwen3.5 / 3.8 取 `text_config`。Step5 另取模型实现文件 |
 | 03 获取布局 | 默认在 meta 设备构造模型，读取参数和 Buffer | [GLM-5.3 Flash](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py#L266-L284) 缺少自动映射，通过 `meta_model_builder` 构造。Kimi K3 / K3.1 用 `checkpoint_shape_builder` 直接计算形状 |
@@ -44,6 +64,8 @@ IPC、HCCL 分别声明有效组合。Qwen3.5 BF16 分两组声明，unpacked �
 ## 更新与校验
 
 ### Target 主模型
+
+Qwen3.5 BF16 的 unpacked 覆盖 `layerwise` 和 `direct`，packed 只声明 `layerwise`。GLM、MiniMax、DeepSeek V4 Vision 的 IPC 用例显式传入 `auto`，由运行时选择重载方式。公共入口保留模型的 `skip_reason` 和 packed 跳过规则。
 
 [`run_target_weight_transfer()`](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L277-L369) 在同一在线服务中执行全部轮次。`update_sequence` 的每个数字是相对初始种子的偏移量，0 对应 A，1 对应 B。重载方式决定怎样加载权重，更新序列决定每轮发哪份权重。
 
@@ -70,11 +92,15 @@ IPC、HCCL 分别声明有效组合。Qwen3.5 BF16 分两组声明，unpacked �
 
 ## 新增模型如何接入
 
-**常规模型只改两处。** 在 [case.py](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/case.py#L38-L83) 声明 `WeightUpdateModelCase`，在对应后端的测试入口添加有效组合和更新序列。
+**复用默认权重源和已有 Target 入口时，只需改两处。** 在 [case.py](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/case.py#L38-L83) 声明模型，再把该用例加入 [IPC](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L18-L48) 或 [HCCL](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L15-L45) 对应的参数组。若两条链路都要覆盖，分别登记。公共流程不按模型名增加分支。
 
-- 仅名称、形状或专家拆分不同，可在 [checkpoint_adapters.py](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py) 实现转换函数，再通过用例字段指定。
-- 需要特殊权重源时，通过 `weight_source_factory` 指定。仅 Buffer 有差异时，继承 `FixedRandomWeightSource` 并覆盖 `_fixed_buffer_values()` 即可。
-- 接入后核对用例组合、权重名称与内容，再验证逐轮推理结果。公共流程中不增加模型名判断。
+![接入 Target 模型的改动路径，依次判断是否需要布局适配、专用权重源和新测试文件](assets/e2e/model-onboarding.png)
+
+[高清图](assets/e2e/model-onboarding.png) · [矢量图](assets/e2e/model-onboarding.svg) · [draw.io 源文件](assets/e2e/model-onboarding.drawio)
+
+- **模型适配**　布局转换放在 [checkpoint_adapters.py](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/checkpoint_adapters.py)，特殊取值或写盘放在 [weight_source.py](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L301-L479)。通过 `case.py` 的对应字段接入。
+- **新增文件**　按 [CI 登记规则](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/AGENTS.md#L16-L22) 补充 [estimated_times.yaml](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/.github/workflows/configs/estimated_times.yaml#L165-L177)。A5 专用文件还要配置 [runner_mapping](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/.github/workflows/configs/test_config.yaml#L149-L164)。
+- **Draft 模型**　在 [case.py](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/common/rlhf/weight_transfer/case.py#L576-L637) 用 `DraftWeightUpdateCase` 绑定主模型、草稿模型和推测方法，再加入 [IPC Draft](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/draft/test_qwen_ipc.py#L16-L24) 或 [HCCL Draft](https://github.com/Liccol/vllm-ascend/blob/194ff525cdf1caaaf4e8bbba2883faf95f354546/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/draft/test_qwen_hccl.py#L16-L25) 的 `pytest_draft_model_cases()`。沿用 D0 → D1 → D0 校验。
 
 ## 实施顺序
 
@@ -90,4 +116,4 @@ IPC、HCCL 分别声明有效组合。Qwen3.5 BF16 分两组声明，unpacked �
 
 ## 修订记录
 
-2026-12-26 · 按统一入口、权重生成和多轮校验整合设计，更新流程图与模型适配说明。
+2026-12-26 · 整合重构方案，补充 IPC、HCCL 双链路示例和新增模型接入流程图。

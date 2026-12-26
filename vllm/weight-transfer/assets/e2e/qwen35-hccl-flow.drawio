@@ -1,0 +1,187 @@
+<mxfile host="drawio">
+  <diagram name="Qwen3.5 HCCL · 切换与恢复" id="wt-qwen35-hccl">
+    <mxGraphModel pageWidth="1072" pageHeight="991" background="#FFFFFF" grid="1" gridSize="10" page="1" connect="1" arrows="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=24;html=0;fillColor=#102F4B;strokeColor=none;strokeWidth=1.4;" value="">
+          <mxGeometry x="20" y="18" width="1032" height="103" as="geometry" />
+        </mxCell>
+        <mxCell id="main-title" parent="2" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=31;fontStyle=1;fontColor=#FFFFFF;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="Qwen3.5 BF16   /   HCCL 如何切换并恢复权重">
+          <mxGeometry x="24" y="9" width="978" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="main-key" parent="2" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#C5DDF2;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="实线箭头表示执行顺序，横向虚线连接本步骤的配置、校验条件或模型差异。">
+          <mxGeometry x="25" y="57" width="980" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="left-head" parent="1" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#1D5799;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="主流程与关键方法">
+          <mxGeometry x="24" y="132" width="510" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="right-head" parent="1" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#02685E;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="配置、判据与模型差异">
+          <mxGeometry x="588" y="132" width="458" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="entry" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F2F7FE;strokeColor=#94B9E4;strokeWidth=1.4;" value="">
+          <mxGeometry x="20" y="177" width="516" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="selection" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F3FAF8;strokeColor=#A6D5C9;strokeWidth=1.4;" value="">
+          <mxGeometry x="584" y="177" width="468" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="entry-title" parent="entry" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#164A88;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="01    选择 HCCL 组合">
+          <mxGeometry x="19" y="8" width="475" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="entry-func" parent="entry" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=19;fontStyle=0;fontColor=#275D9F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="test_hccl_weight_transfer_transaction()">
+          <mxGeometry x="19" y="40" width="477" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="entry-line0" parent="entry" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="pytest_model_cases() 只展开测试参数。">
+          <mxGeometry x="19" y="68" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="entry-line1" parent="entry" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="该用例使用 unpacked 和 direct。">
+          <mxGeometry x="19" y="96" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="selection-title" parent="selection" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="重载方式与更新顺序分开声明">
+          <mxGeometry x="18" y="14" width="431" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="selection-line0" parent="selection" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="direct 指定如何加载。">
+          <mxGeometry x="18" y="53" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="selection-line1" parent="selection" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="(0, 1, 0) 指定依次发送 A、B、A。">
+          <mxGeometry x="18" y="83" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-entry-selection" parent="1" edge="1" source="entry" target="selection" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=1;dashPattern=4 3;strokeColor=#328A80;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="source" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F2F7FE;strokeColor=#94B9E4;strokeWidth=1.4;" value="">
+          <mxGeometry x="20" y="340" width="516" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="devices" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F3FAF8;strokeColor=#A6D5C9;strokeWidth=1.4;" value="">
+          <mxGeometry x="584" y="340" width="468" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="source-title" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#164A88;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="02    在训练卡上创建权重源">
+          <mxGeometry x="19" y="8" width="475" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="source-func" parent="source" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=19;fontStyle=0;fontColor=#275D9F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="run_hccl_weight_transfer_transaction()">
+          <mxGeometry x="19" y="40" width="477" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="source-line0" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="选择独立训练卡，调用 make_weight_source()">
+          <mxGeometry x="19" y="68" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="source-line1" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="创建权重源，把更新序列传给公共流程。">
+          <mxGeometry x="19" y="96" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="devices-title" parent="devices" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="一张训练卡，一张推理卡">
+          <mxGeometry x="18" y="14" width="431" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="devices-line0" parent="devices" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="推理端使用 TP1。两端各用一张卡，">
+          <mxGeometry x="18" y="53" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="devices-line1" parent="devices" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="无须通过二级休眠让出显存。">
+          <mxGeometry x="18" y="83" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-entry-source" parent="1" edge="1" source="entry" target="source" style="exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#2267AC;endArrow=block;endFill=1;endSize=6;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-source-devices" parent="1" edge="1" source="source" target="devices" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=1;dashPattern=4 3;strokeColor=#328A80;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="refs" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F2F7FE;strokeColor=#94B9E4;strokeWidth=1.4;" value="">
+          <mxGeometry x="20" y="503" width="516" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="compare" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F3FAF8;strokeColor=#A6D5C9;strokeWidth=1.4;" value="">
+          <mxGeometry x="584" y="503" width="468" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="refs-title" parent="refs" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#164A88;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="03    准备两份冷加载参考">
+          <mxGeometry x="19" y="8" width="475" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="refs-func" parent="refs" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=19;fontStyle=0;fontColor=#275D9F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="reference_signature()">
+          <mxGeometry x="19" y="40" width="477" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="refs-line0" parent="refs" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="独立服务依次加载 B 和 A，保存各自的输出。">
+          <mxGeometry x="19" y="68" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="refs-line1" parent="refs" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="参考服务退出后，在线服务才启动。">
+          <mxGeometry x="19" y="96" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="compare-title" parent="compare" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="先确认 A 和 B 可区分">
+          <mxGeometry x="18" y="14" width="431" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="compare-line0" parent="compare" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="如果两份参考结果相同，就无法发现">
+          <mxGeometry x="18" y="53" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="compare-line1" parent="compare" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="第二轮仍使用了 A，测试应立即失败。">
+          <mxGeometry x="18" y="83" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-source-refs" parent="1" edge="1" source="source" target="refs" style="exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#2267AC;endArrow=block;endFill=1;endSize=6;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-refs-compare" parent="1" edge="1" source="refs" target="compare" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=1;dashPattern=4 3;strokeColor=#328A80;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="live" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F2F7FE;strokeColor=#94B9E4;strokeWidth=1.4;" value="">
+          <mxGeometry x="20" y="666" width="516" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="quant" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F3FAF8;strokeColor=#A6D5C9;strokeWidth=1.4;" value="">
+          <mxGeometry x="584" y="666" width="468" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="live-title" parent="live" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#164A88;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="04    启动在线服务并建立通信">
+          <mxGeometry x="19" y="8" width="475" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="live-func" parent="live" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=19;fontStyle=0;fontColor=#275D9F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="create_hccl_trainer()">
+          <mxGeometry x="19" y="40" width="477" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="live-line0" parent="live" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="用 dummy 启动并确认输出有别于 A。">
+          <mxGeometry x="19" y="68" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="live-line1" parent="live" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="通过同步客户端初始化 HCCL 训练端。">
+          <mxGeometry x="19" y="96" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="quant-title" parent="quant" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="MXFP8 的首次推理时机不同">
+          <mxGeometry x="18" y="14" width="431" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="quant-line0" parent="quant" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="沿用量化配置，先收到有效的权重和">
+          <mxGeometry x="18" y="53" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="quant-line1" parent="quant" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="缩放因子，再执行第一次推理。">
+          <mxGeometry x="18" y="83" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-refs-live" parent="1" edge="1" source="refs" target="live" style="exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#2267AC;endArrow=block;endFill=1;endSize=6;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-live-quant" parent="1" edge="1" source="live" target="quant" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=1;dashPattern=4 3;strokeColor=#328A80;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rounds" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F2F7FE;strokeColor=#94B9E4;strokeWidth=1.4;" value="">
+          <mxGeometry x="20" y="829" width="516" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="assert" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F3FAF8;strokeColor=#A6D5C9;strokeWidth=1.4;" value="">
+          <mxGeometry x="584" y="829" width="468" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="rounds-title" parent="rounds" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#164A88;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="05    执行三轮更新并逐轮验证">
+          <mxGeometry x="19" y="8" width="475" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="rounds-func" parent="rounds" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=19;fontStyle=0;fontColor=#275D9F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="run_target_weight_transfer()">
+          <mxGeometry x="19" y="40" width="477" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="rounds-line0" parent="rounds" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="暂停 → send_weights() → 成功后恢复调度。">
+          <mxGeometry x="19" y="68" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="rounds-line1" parent="rounds" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="每轮都立即推理，退出时关闭训练端引擎。">
+          <mxGeometry x="19" y="96" width="478" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="assert-title" parent="assert" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=21;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="依次对照 A、B、A 的参考结果">
+          <mxGeometry x="18" y="14" width="431" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="assert-line0" parent="assert" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="第三轮复用 A 的参考。MXFP8 还要检查">
+          <mxGeometry x="18" y="53" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="assert-line1" parent="assert" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="图复用和投影权重、缩放因子的地址。">
+          <mxGeometry x="18" y="83" width="432" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-live-rounds" parent="1" edge="1" source="live" target="rounds" style="exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#2267AC;endArrow=block;endFill=1;endSize=6;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-rounds-assert" parent="1" edge="1" source="rounds" target="assert" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;dashed=1;dashPattern=4 3;strokeColor=#328A80;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
