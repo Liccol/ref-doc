@@ -28,7 +28,7 @@
         <mxCell id="settings" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F1FAF7;strokeColor=#9ECDC1;strokeWidth=1.4;" value="">
           <mxGeometry x="560" y="148" width="492" height="135" as="geometry" />
         </mxCell>
-        <mxCell id="settings-heading" parent="settings" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="可直接配置的差异">
+        <mxCell id="settings-heading" parent="settings" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="优先复用现有用例和字段">
           <mxGeometry x="18" y="10" width="456" height="34" as="geometry" />
         </mxCell>
         <mxCell id="settings0" parent="settings" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="按需设置 prompts、image_prompt 和">
@@ -46,7 +46,7 @@
         <mxCell id="adapter-heading" parent="adapter" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="checkpoint_adapters.py  →  case.py">
           <mxGeometry x="18" y="10" width="456" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="adapter0" parent="adapter" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="实现转换函数，按需绑定到用例字段。">
+        <mxCell id="adapter0" parent="adapter" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="先复用已有函数，只为缺失的转换增加局部实现。">
           <mxGeometry x="18" y="46" width="456" height="27" as="geometry" />
         </mxCell>
         <mxCell id="adapter1" parent="adapter" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="缺少自动映射用 meta_model_builder。">
@@ -67,13 +67,13 @@
         <mxCell id="source-heading" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="weight_source.py  →  case.py">
           <mxGeometry x="18" y="10" width="456" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="source0" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="固定 Buffer 可覆盖 _fixed_buffer_values()。">
+        <mxCell id="source0" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="先复用默认生成逻辑。仅 Buffer 取值不同，">
           <mxGeometry x="18" y="46" width="456" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="source1" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="从分片头取布局、隔离模型实现或量化导出时，">
+        <mxCell id="source1" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="只需覆盖 _fixed_buffer_values()。">
           <mxGeometry x="18" y="74" width="456" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="source2" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="复用或实现专用权重源。">
+        <mxCell id="source2" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="特殊布局或量化导出优先复用已有权重源。">
           <mxGeometry x="18" y="102" width="456" height="27" as="geometry" />
         </mxCell>
         <mxCell id="source3" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="在 case.py 通过 weight_source_factory 选择，">
@@ -82,7 +82,7 @@
         <mxCell id="source4" parent="source" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=18;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="写盘与在线传输共用同一套取值规则。">
           <mxGeometry x="18" y="157" width="456" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="layout" parent="1" vertex="1" style="shape=rhombus;perimeter=rhombusPerimeter;whiteSpace=nowrap;html=0;fontSize=20;fontFamily=Microsoft YaHei;fontStyle=1;fontColor=#634514;fillColor=#FFF7E5;strokeColor=#CA9B48;strokeWidth=1.6;convertToSvg=1;" value="需要适配参数布局吗？">
+        <mxCell id="layout" parent="1" vertex="1" style="shape=rhombus;perimeter=rhombusPerimeter;whiteSpace=nowrap;html=0;fontSize=20;fontFamily=Microsoft YaHei;fontStyle=1;fontColor=#634514;fillColor=#FFF7E5;strokeColor=#CA9B48;strokeWidth=1.6;convertToSvg=1;" value="默认布局需要调整吗？">
           <mxGeometry x="38" y="333" width="444" height="150" as="geometry" />
         </mxCell>
         <mxCell id="layout-join" parent="1" vertex="1" style="shape=ellipse;fillColor=#225D9F;strokeColor=none;" value="">
@@ -144,16 +144,16 @@
         <mxCell id="test-heading" parent="test" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#164A88;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="02    在测试入口添加组合">
           <mxGeometry x="18" y="10" width="444" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="test0" parent="test" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="在 pytest_model_cases() 传入模型、后端、">
+        <mxCell id="test0" parent="test" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="已有组合满足时，只在 model_cases 中追加。">
           <mxGeometry x="18" y="46" width="444" height="39" as="geometry" />
         </mxCell>
-        <mxCell id="test1" parent="test" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="打包方式、重载模式和 update_sequence。">
+        <mxCell id="test1" parent="test" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#203952;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="组合不同再调用 pytest_model_cases()。">
           <mxGeometry x="18" y="85" width="444" height="39" as="geometry" />
         </mxCell>
         <mxCell id="paths" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=22;html=0;fillColor=#F1FAF7;strokeColor=#9ECDC1;strokeWidth=1.4;" value="">
           <mxGeometry x="560" y="848" width="492" height="135" as="geometry" />
         </mxCell>
-        <mxCell id="paths-heading" parent="paths" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="按实际覆盖选择入口">
+        <mxCell id="paths-heading" parent="paths" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=22;fontStyle=1;fontColor=#00665B;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="按覆盖范围选择已有入口">
           <mxGeometry x="18" y="10" width="456" height="34" as="geometry" />
         </mxCell>
         <mxCell id="paths0" parent="paths" vertex="1" style="text;html=0;fontFamily=Microsoft YaHei;fontSize=19;fontStyle=0;fontColor=#22433F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="ipc/target/test_*.py">
