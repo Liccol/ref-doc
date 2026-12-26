@@ -2,7 +2,7 @@
 
 **重构目标**　让新增模型只声明权重布局、特殊取值和测试组合。公共代码负责生成权重、准备参考结果和逐轮校验。IPC 与 HCCL 各自管理通信和显存。
 
-**设计基线**　前半部分的流程图和代码定位基于 [#26932 的 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer)。2026-12-25 根据 [#27814 的 35aac3f30](https://github.com/Liccol/vllm-ascend/tree/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/common/rlhf/weight_transfer) 调整推进建议。关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。等价重构保持生产接口、测试覆盖和跳过策略不变。单服务方案单独评估。
+**设计基线**　前半部分的流程图和代码定位基于 [#26932 的 53f221fd7](https://github.com/Liccol/vllm-ascend/tree/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer)。当前进度见[重构方案](#重构方案)和[验证记录](#整改进度)。关联 [RFC #27539](https://github.com/vllm-project/vllm-ascend/issues/27539)。等价重构保持生产接口、测试覆盖和跳过策略不变。单服务方案单独评估。
 
 [用例与覆盖](#用例与覆盖) · [主流程](#主流程) · [模型差异](#模型差异) · [重构方案](#重构方案) · [落地与验收](#落地与验收) · [实测记录](#整改进度) · [上游对照](#6-vllm-权重更新测试设计调研)
 
@@ -165,12 +165,12 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 | 阶段 | 要解决的问题 | 推进建议与进度 |
 | --- | --- | --- |
 | [一、清理代码结构](#第一阶段清理代码结构删除冗余定义) | 模型配置和参数描述放在哪里？ | [#26932](https://github.com/vllm-project/vllm-ascend/pull/26932) 已合入 main（`8ba0c9a10`） |
-| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已统一 Target 和 Draft 入口。[A3 双版本回归](#2026-12-25-第二阶段补齐-draft-入口35aac3f30)对应 `35aac3f30`，后续 UT 精简待验证 |
-| [三、统一权重生成流程](#第三阶段统一权重生成流程) | 同一 seed 写盘和发送的权重是否一致？ | 从 [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 只迁移生成逻辑，固定参数顺序、内容和分片，沿用原执行器 |
-| [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 每轮发送什么，如何判定实际生效？ | 沿用原服务和轮次，先统一 Target 循环与断言，保留后端执行差异和 Draft 专项检查 |
+| [二、统一测试入口](#第二阶段统一测试入口) | 哪些组合会实际执行？ | [#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已覆盖 9 个 Target 和 4 个 Draft 入口，见[双版本核对记录](#2026-12-26-第二阶段双版本核对d9d49b4b9) |
+| [三、统一权重生成流程](#第三阶段统一权重生成流程) | 同一 seed 写盘和发送的权重是否一致？ | [第三阶段分支](https://github.com/Liccol/vllm-ascend/tree/3659e463f66018b631c1c1da00ed94d47f6cfabc) 只改权重源，保留模型布局与分片逻辑，实机待验 |
+| [五、统一多轮更新及结果校验](#第五阶段统一多轮更新及结果校验) | 每轮发送什么，如何判定实际生效？ | [个人仓草稿 PR #3](https://github.com/Liccol/vllm-ascend/pull/3) 以第三阶段为基线。已核对组合和轮次，实机待验 |
 | [四、精简准备与执行流程](#第四阶段精简准备与执行流程) | 哪些启动、写盘和观测可以省掉？ | 使用已核对的权重和断言评估服务复用。Draft 文件复用、冷启动排查可独立推进 |
 
-第三和第五阶段没有强制先后依赖。先对齐已有权重源草稿，便于逐项排查差异。第五阶段提前到第四阶段之前，是为了先固定每轮判据，避免同时更换参考结果的来源和比较方法。单服务实验即使失败，也能继续做权重生成、轮次统一和重复写盘优化。
+实际分支按二、三、五依次叠加。第四阶段排在最后，先固定每轮权重与预期结果，再评估减少服务启动和重复写盘的收益。
 
 ## 第一阶段：清理代码结构，删除冗余定义
 
@@ -186,7 +186,7 @@ main 配套与 v0.35.0 均收集到 **29 个节点**（Target 17、Draft 12）�
 
 ## 第二阶段：统一测试入口
 
-**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已合并 main `32990265a`，统一了 8 个 Target 入口和 4 个 Draft 入口。原有 UT 直接引用 `QWEN35_CASE`，不再依赖模型列表的首项。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
+**现状**　[#27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 已合并 main `03ae2adf1`，统一了 9 个 Target 入口和 4 个 Draft 入口。原有 UT 直接引用 `QWEN35_CASE`，不再依赖模型列表的首项。改造前，`full_transfer_matrix` 隐式过滤组合，Qwen 通过两层函数重新包装参数，DeepSeek 又在装饰器中展开重载模式。只看测试入口难以判断实际覆盖范围。
 
 **优化方案**　删除 Qwen 包装函数和隐式开关。由 `pytest_model_cases()` 接收四个参数，一次展开一组有效组合。IPC 和 HCCL 在各自文件中绑定执行器。MiniMax 两个测试函数合并为参数化用例，DeepSeek 将重载模式从外层装饰器移入同一组参数。以 Qwen3.5 IPC 为例，分两次声明可避免意外增加 packed + direct。
 
@@ -204,28 +204,21 @@ cases = [
 ]
 ```
 
-**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/common/rlhf/weight_transfer/case.py#L671-L696) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29)
+**代码位置**　[pytest_model_cases()](https://github.com/Liccol/vllm-ascend/blob/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e/tests/e2e/common/rlhf/weight_transfer/case.py#L666-L691) · [Qwen IPC](https://github.com/Liccol/vllm-ascend/blob/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_qwen_ipc.py#L19-L43) · [Qwen HCCL](https://github.com/Liccol/vllm-ascend/blob/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L34) · [MiniMax IPC](https://github.com/Liccol/vllm-ascend/blob/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_minimax_ipc.py#L19-L29) · [DeepSeek V4 BF16 IPC](https://github.com/Liccol/vllm-ascend/blob/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e/tests/e2e/pull_request/two_card/rlhf/weight_transfer/ipc/target/test_deepseek_v4_ipc.py#L11-L21)
 
-**Draft 入口**　[pytest_draft_model_cases()](https://github.com/Liccol/vllm-ascend/blob/35aac3f301ffcc39a5234dfd5e4912b1d73d5e62/tests/e2e/common/rlhf/weight_transfer/case.py#L699-L727) 统一生成 Qwen 和 DeepSeek 的模型标记与节点 ID。IPC 只传模型，HCCL 显式传入 `packed_modes=(False, True)`，按模型依次展开 unpacked 和 packed，保留 ACLGraph 后缀。DeepSeek 的文件级跳过规则和 Target 的 `skip_reason` 仍然有效。
+**Draft 入口**　[pytest_draft_model_cases()](https://github.com/Liccol/vllm-ascend/blob/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e/tests/e2e/common/rlhf/weight_transfer/case.py#L694-L721) 统一生成 Qwen 和 DeepSeek 的模型标记与节点 ID。IPC 只传模型，HCCL 显式传入 `packed_modes=(False, True)`，按模型依次展开 unpacked 和 packed，保留 ACLGraph 后缀。DeepSeek 的文件级跳过规则和 Target 的 `skip_reason` 仍然有效。
 
 **预期收益**　新增模型只需声明有效组合，测试 ID、模型标记和跳过原因由公共函数生成。
 
-**验收标准**　逐项比较实际调用和跳过原因，核对节点名称变化。保留 Kimi 的 `distinct_updates=True` 和 GLM 的默认重载。HCCL 要求显式重载模式。
+**验收标准**　比较执行器的实际入参、顺序、模型标记与跳过原因。Kimi 和 DeepSeek V4 BF16 使用两份不同权重。GLM 保留默认重载，HCCL 显式指定重载模式。
 
-**Target 版本实机记录**　对比 main `32990265a` 和阶段二 `5857e1f0d`。临时 pytest 插件在收集时截获执行器入参并补齐默认值。两个版本的 18 个 Target 调用和 12 个 Draft 节点逐项一致，包括顺序、模型标记和跳过原因。A5 Step5 仅收集，未执行。
-
-| vLLM 配套 | 收集前 / 后 | Weight Transfer UT | A3 E2E | 独立验证 |
-| --- | --- | --- | --- | --- |
-| main 配套 `c966421b` | 30 / 30 | 202 通过 | 18 通过、11 跳过 | 3 通过 |
-| v0.35.0 `4cc0dd4cb` | 30 / 30 | 198 通过、4 跳过 | 18 通过、11 跳过 | 3 通过 |
-
-5 个节点改名。Kimi K3、K3.1 和 Step5 增加 layerwise 后缀，MiniMax 两个函数改为参数化节点。文件调度路径不变，按旧节点全名筛选的命令需更新。已保留阶段一 GLM 声明。第三阶段只迁移权重源相关改动。
+**当前验证范围**　与 main `03ae2adf1` 相比，两个版本各收集 31 个节点，执行器入参和标记一致。6 个 Target 节点改名。Kimi K3、K3.1 与 Step5 增加 `layerwise` 后缀，DeepSeek V4 BF16 增加 `direct` 后缀，MiniMax 两个函数变为参数化节点。文件调度路径不变，按旧节点全名筛选的命令需更新。
 
 ## 第三阶段：统一权重生成流程
 
 **现状**　公共权重源、DeepSeek V4.1 和 Step5 获取布局的方式不同，但都要逐个生成张量、准备目录、写盘和发送。
 
-**优化方案**　模型提供有序 ParamMeta、固定值和特殊取值规则。公共代码负责遍历、采样及写盘准备。下表为目标分工。
+**优化方案**　模型提供有序的 `ParamMeta`、固定值和特殊取值规则。公共代码负责遍历、采样与写盘准备。
 
 | 公共方法或职责 | 输入和输出 | 不应承担的工作 |
 | --- | --- | --- |
@@ -235,9 +228,9 @@ cases = [
 | iter_full() | 对接上游传输接口，按需将在线张量移到 trainer 设备 | 不能让 Step5 落盘也走在线搬运 |
 | 公共 checkpoint 准备 | 创建目录、复制配置和 tokenizer、按实际 dtype 计算字节数 | 分片索引、Draft 子目录和特有配置仍由相应 writer 负责 |
 
-**代码位置**　`weight_source.py`。迁移 [#27263 的权重源改动](https://github.com/Liccol/vllm-ascend/compare/1de9093fb...9d0bc324c) 时，保留第一阶段的 GLM buffer 处理和第二阶段的测试入口，避免带回旧分支的参数化实现。
+**代码位置**　[第三阶段相对第二阶段的差异](https://github.com/Liccol/vllm-ascend/compare/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e...3659e463f66018b631c1c1da00ed94d47f6cfabc) 仅涉及 `weight_source.py`。公共基类 [`_SyntheticWeightSource`](https://github.com/Liccol/vllm-ascend/blob/3659e463f66018b631c1c1da00ed94d47f6cfabc/tests/e2e/common/rlhf/weight_transfer/weight_source.py#L177-L279) 按同一份元数据生成落盘与传输所需的张量。DeepSeek V4.1 保留从 checkpoint 头部获取布局的逻辑。Step5 在 CPU 生成权重，只有传输时才搬到 NPU。
 
-**预期收益**　模型只需维护布局和取值差异。Step5 写盘继续使用 CPU，在线传输时才搬到 NPU。
+**当前进度**　第三阶段 `3659e463f` 相对阶段二净减 122 行。以下验收项待执行，旧草稿 [#27263](https://github.com/vllm-project/vllm-ascend/pull/27263) 的测试结果不沿用。
 
 **验收标准**　固定 seed 比较重构前后的参数顺序、名称、形状、类型、内容摘要和分片索引。核对写盘与在线传输内容。切换 seed 后，PLE 常量、Engram 形状保持不变，随机权重可区分。
 
@@ -290,20 +283,20 @@ cases = [
 
 ## 第五阶段：统一多轮更新及结果校验
 
-**现状**　IPC 和 HCCL 分别管理更新顺序及预期结果。IPC 每轮释放可丢弃的权重，HCCL 在独立训练卡上发送、推理端保持权重常驻。两次都发 A 可以验证重复加载，但无法区分第二轮重放旧 A 和真正切换到 B。
+**原有流程**　IPC 在同卡训练时释放权重与 KV 缓存，HCCL 使用独立训练卡，推理端权重常驻。两者都需要证明在线推理使用了预期权重。
 
-**优化方案**　Target 入口声明更新序列。公共循环选择本轮权重、调用后端执行更新、采集推理结果并匹配对应参考。首版保持原有服务、轮次和检查不变。IPC 保留双端同步和显存交接，HCCL 保留 pause、发送和 resume。Draft 保留角色隔离和图复用检查。更新序列不进入 `WeightUpdateModelCase`，执行器不根据模型名或 reload mode 推断轮次。
+**实现**　入口通过 `update_sequence` 声明相对初始 seed 的偏移量。例如 `(0, 1, 0)` 在同一用例内依次发送 A、B、A。公共循环为每份权重准备冷加载参考，校验 dummy 与首次权重可区分，随后逐轮暂停、传输、推理并比较文本和 token logprob。多模态用例也检查图片响应。IPC 保留双端同步和显存交接，HCCL 发送成功后才恢复调度。模型配置不保存更新轮次。
 
 | 轮次 | 证明什么 | 不能发现什么 | 使用建议 |
 | --- | --- | --- | --- |
 | A/A | 同一 payload 重复加载后行为稳定 | 相同版本重放，常驻权重下第二轮漏写 | 保留普通 IPC 的两轮 sleep/wake，不全量升级到 A/B |
-| A/B | 第二轮确实替换了第一轮，并匹配独立参考 | 恢复到旧版本是否正确 | Kimi 已使用，优先用于代表模型 |
+| A/B | 第二轮确实替换了第一轮，并匹配独立参考 | 恢复到旧版本是否正确 | Kimi K3、K3.1 和 A5 DeepSeek V4 BF16 |
 | A/B/A | 可连续替换并恢复初始权重 | 不能定位具体哪一层错误 | 保留 HCCL direct，第三轮复用 R(A) |
 | D1/D0 | 更新 Draft 且不污染 Target | 不能仅凭最终文本判断 | 保留角色、快照、图重用检查 |
 
-**代码位置**　[IPC 的 seed 序列](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L146-L169)、[HCCL 的参考结果](https://github.com/Liccol/vllm-ascend/blob/53f221fd723cc0baf6c1699991eb75b92de78104/tests/e2e/common/rlhf/weight_transfer/hccl.py#L66-L115)、`reference_check.py` 的逐轮断言及 `draft.py` 的逐 rank 观测。
+**代码位置**　[HCCL 入口](https://github.com/Liccol/vllm-ascend/blob/8e93fc7bfaed136ccfd6bf1adc5af5404b9f39eb/tests/e2e/pull_request/two_card/rlhf/weight_transfer/hccl/target/test_qwen_hccl.py#L16-L45) · [公共循环](https://github.com/Liccol/vllm-ascend/blob/8e93fc7bfaed136ccfd6bf1adc5af5404b9f39eb/tests/e2e/common/rlhf/weight_transfer/reference_check.py#L263-L332) · [IPC 显存交接](https://github.com/Liccol/vllm-ascend/blob/8e93fc7bfaed136ccfd6bf1adc5af5404b9f39eb/tests/e2e/common/rlhf/weight_transfer/npu_ipc.py#L197-L207) · [HCCL 发送与恢复](https://github.com/Liccol/vllm-ascend/blob/8e93fc7bfaed136ccfd6bf1adc5af5404b9f39eb/tests/e2e/common/rlhf/weight_transfer/hccl.py#L61-L88)。
 
-**预期收益**　统一错误定位，继续为 A/B/A 的第三轮复用 R(A)。失败信息包含模型、后端、打包方式、重载模式、轮次和 seed。单独合并执行代码不计作耗时收益。
+**当前进度**　[第五阶段草稿](https://github.com/Liccol/vllm-ascend/pull/3) 的源码对照覆盖 19 个 Target 组合，包含 3 个既有 packed 跳过组合。15 个组合走 A/A，3 个走 A/B，1 个走 A/B/A，共声明 39 轮。IPC 首次不匹配就退出并清理对端。Draft 独立保留 D1/D0、角色隔离和图复用检查。未运行该分支的 UT 或 E2E，未测量耗时收益。
 
 **验收标准**　先确认 R(A) 与 R(B) 可区分。期望 B 时故意重放 A，第二轮必须失败。正常 A/B/A 的第三轮应恢复 R(A)。Draft 更新与恢复期间 T0 保持不变，D1、D0 的提议匹配各自参考，地址和图复用检查仍有效。以上为计划验证项。
 
@@ -322,6 +315,25 @@ cases = [
 以下记录按当时的提交保留。旧版第一阶段包含参数化，旧版 V4.1 关闭了 Engram，均不代表本文基线。
 
 ## 整改进度
+
+### 2026-12-26 第二阶段双版本核对（d9d49b4b9）
+
+[阶段二 #27814](https://github.com/vllm-project/vllm-ascend/pull/27814) 的 [d9d49b4b9](https://github.com/Liccol/vllm-ascend/commit/d9d49b4b9ff818d41d28b1fc39799dbb37c9e34e) 合并 main `03ae2adf1` 后，新增的 A5 DeepSeek V4 BF16 测试仍用旧参数调用 `pytest_model_cases()`。入口已改为显式声明 unpacked、direct 和不同权重的两轮更新。两套配套分别与 main 对照，19 个 Target 和 12 个 Draft 节点的顺序、执行器实参、模型标记和跳过原因均一致，只有 [6 个节点改名](#第二阶段统一测试入口)。
+
+| 验证项 | vLLM main 配套 `cd32c411e` | vLLM v0.35.0 `4cc0dd4cb` |
+| --- | --- | --- |
+| Weight Transfer UT | 200 通过 | 196 通过，4 跳过 |
+| Target IPC，TP2 | 12 通过，2 跳过 | 12 通过，2 跳过 |
+| Target HCCL，TP1 + 训练卡 | 2 通过，1 跳过 | 2 通过，1 跳过 |
+| Draft IPC，TP2 | 2 通过，2 跳过 | 2 通过，2 跳过 |
+| Draft HCCL，TP1 + 训练卡 | 2 通过，6 跳过 | 2 通过，6 跳过 |
+| **A3 默认 E2E 合计** | **18 通过，11 跳过** | **18 通过，11 跳过** |
+
+**独立验证**　每个版本另跑 4 组，均通过。GLM-5.3 Flash 走 unpacked IPC A/B。Qwen3.5 走 packed IPC layerwise A/B、packed HCCL direct A/B/A 和 packed HCCL layerwise A/A。A/A 只验证重复加载，不能排除旧权重重放。单次专项成功不能排除跨 chunk 乱序，原有跳过策略保留。
+
+**范围与环境**　每组使用两张 A3，CANN 9.3.0.P253、torch 2.13.0+cpu、torch_npu 2.13.0.post1+dev20261216、Transformers 5.19.0。逐文件核对 git 归档与测试目录，复用容器的原生扩展和模型缓存。main 配套首轮 5 个文件因临时目录禁止映射 Triton 动态库失败，切换临时目录后原代码重跑通过。v0.35.0 缺少训练端管理暂停的上游能力，4 个 UT 按标记跳过。Step5 和 DeepSeek V4 BF16 仅收集，仍需 A5 实测。阶段三和五未参与本轮实机验证。
+
+[命令与验证详情](https://github.com/vllm-project/vllm-ascend/pull/27814) · [阶段三实现](https://github.com/Liccol/vllm-ascend/tree/3659e463f66018b631c1c1da00ed94d47f6cfabc) · [第五阶段草稿 PR](https://github.com/Liccol/vllm-ascend/pull/3)
 
 ### 2026-12-25 独立精简 Weight Transfer UT（2825ca788）
 
@@ -914,3 +926,4 @@ python -m pytest -v -s -rs "$p/ipc/draft/test_qwen_ipc.py" "$p/hccl/draft/test_q
 | 2026-12-25 | 补齐第二阶段 A3 双版本 UT、Target、Draft 和专项验证记录，性能实验暂缓。 | 35aac3f30 |
 | 2026-12-25 | 合并参考服务启动参数检查，减少重复的输入组合，标注验证范围。 | 07ba2dccb、65b89a73b |
 | 2026-12-25 | 独立缩小 IPC 测试缓冲区，合并 6 例重复 UT，区分 main 和阶段二的统计基线。 | 2825ca788 |
+| 2026-12-26 | 适配 DeepSeek V4 BF16 入口，记录阶段二双版本 A3 回归及四组专项。更新阶段三分支与阶段五个人仓草稿的代码定位。 | d9d49b4b9、3659e463f、8e93fc7bf |
