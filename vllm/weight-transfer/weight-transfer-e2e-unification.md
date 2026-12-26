@@ -23,36 +23,59 @@
 
 ### 1.2 各步骤的模型差异
 
-下表按图中步骤列出现有差异，区分测试组合和模型自身的特殊处理。Draft 另走 `draft.py`，固定主模型 T0，将草稿模型从 D0 更新到 D1 再恢复 D0。
+模型差异主要集中在**测试组合、权重生成和推理校验**。同一后端的通信流程可以复用。例如，Step5 在 CPU 上生成权重，发送时仍沿用公共 IPC 流程。
 
-| 步骤 | 模型 | 特殊处理 |
+| 图中步骤 | 要解决的问题 | 现有模型如何处理 |
 | --- | --- | --- |
-| 01 组合 | Qwen3.5 BF16、Qwen3.8、Qwen3.5 MXFP8 | Qwen3.5 BF16 两个后端均有 unpacked 的 layerwise 和 direct，packed 只声明 layerwise。3.8 只测 IPC unpacked layerwise。MXFP8 两个后端均为 direct，限 A5 |
-| 01 组合 | GLM、MiniMax、DeepSeek V4 Vision | IPC 入口未指定重载模式，继承环境。MiniMax 两个型号各用一个测试函数，Vision 同时声明 packed 和 unpacked |
-| 01 组合 | DeepSeek V4、V4.1、Step5 | V4 Flash BF16 在 A5 上测 IPC direct。V4.1 在 IPC 入口单独展开 direct 和 layerwise。Step5 在 A5 上测 IPC layerwise |
-| 02–03 配置和布局 | Qwen3.5 BF16、Qwen3.8 | 从 `text_config` 构造文本模型，补齐 `model.language_model.` 前缀。3.5 保留三层线性注意力和一层全注意力。3.8 缩小 PLE 词表，保留 MRoPE，限制多模态输入并关闭 Engram CPU 卸载 |
-| 02–03 配置和布局 | GLM-5.1、GLM-5.3 Flash | 5.1 缩减层数和专家数。5.3 Flash 缺少自动映射，`build_glm53_flash_meta_model()` 组合文本骨干与输出头，拆分 KDA 卷积。另做参数改名，ModelScope 选用含分词器的仓库 |
-| 03 参数布局 | Kimi K3、K3.1 | `kimi_k3_parameter_shapes()` 直接计算注意力和专家参数形状，两者启用前缀缓存。K3.1 另加语言模型前缀，设置 DSA 索引参数，增加超过 `index_topk` 的长输入 |
-| 03 参数布局 | MiniMax M3、M3.1 Flash | 拆分融合的 gate/up 和专家权重，映射稀疏模块名称。使用原生文本配置和固定 token ID 覆盖多个稀疏块。M3.1 Flash 各层都启用稀疏注意力 |
-| 03 参数布局 | DeepSeek V4 BF16、V4 Vision | 共用参数改名和专家宽度修正。Vision 用 `deepseek_v4_vision_params()` 补齐视觉编码器、对齐层和图像标记参数，视觉路由偏置保留 FP32 |
-| 03–05 布局和取值 | DeepSeek V4.1 | 从索引和 safetensors 分片头恢复 BF16 测试布局，保留六层及缩小的 Engram 表。CPU 采样，单独处理路由表和 `attn_sink`，启用 Engram CPU 卸载，写盘时生成分片索引 |
-| 03–05 布局和取值 | Step5 | 单独获取模型实现，在子进程读取布局。CPU 生成并分片写盘，将 `.gamma`、`.ssmax_s`、`.bias` 分别固定为 0.1、1、0，在线发送时才搬到 NPU |
-| 04 更新轮次 | Kimi K3、K3.1、DeepSeek V4 BF16 | Kimi 的 layerwise 和 V4 的 direct 均传 `distinct_updates=True`，发送 A → B。其余 Target IPC 默认 A → A |
-| 05 写盘 | Qwen3.8 | 按模型规则生成 PLE 哈希常量，固定 Buffer 不随种子变化。权重按 2 GiB 上限分片并生成索引 |
-| 05–08 量化与推理 | Qwen3.5 MXFP8 | 对选定的 BF16 投影生成量化权重和缩放因子。dummy 的缩放因子未初始化，收到 A 后才首次推理。HCCL 还检查图复用和投影权重、缩放因子的地址 |
-| 05–08 视觉请求 | DeepSeek V4 Vision、Step5 | 加入图片请求以覆盖视觉权重。Step5 关闭前缀缓存和多模态处理器缓存，限制并发为 1 |
-| Draft 布局与隔离 | Qwen3 EAGLE3、DFlash | 共享主模型的嵌入和输出头，补投影与归一化参数。EAGLE3 调整首层 Q/K/V 输入宽度，DFlash 另查派生投影内容与地址 |
-| Draft 布局与隔离 | DeepSeek V4 MTP、DSpark | 将首层转换为 `mtp.0.*`。MTP 补输入投影与归一化参数，DSpark 补主投影、Markov 头和置信度头，使用概率采样 |
+| 01 选择组合 | 在哪些设备上测哪些组合？ | Qwen3.5 BF16 覆盖 IPC 和 HCCL，Qwen3.8 只测 IPC 的 unpacked + layerwise。Step5、DeepSeek V4 BF16 和 Qwen3.5 MXFP8 限 A5 |
+| 02–03 获取布局 | 从哪里获得参数和 Buffer 的名称、形状、类型？ | Qwen3.5、GLM-5.1 走默认构造。GLM-5.3 Flash 缺少自动映射，需自定义构造。Step5 在子进程建模。Kimi K3 / K3.1 直接算形状，DeepSeek V4.1 读分片头 |
+| 03 对齐布局 | 模型参数如何对应到权重文件？ | Qwen 和 Kimi K3.1 补语言模型前缀。GLM-5.3 Flash 拆分 KDA 卷积，MiniMax M3 / M3.1 Flash 拆分融合权重。DeepSeek V4 修正专家宽度，Vision 另补视觉参数 |
+| 04–05 准备权重 | 哪些值需要特殊生成或保存？ | Qwen3.8 的 PLE 哈希常量不随种子变化。Step5 和 DeepSeek V4.1 在 CPU 采样，后者还为 Engram 表写出分片索引。Qwen3.5 MXFP8 将指定投影量化并保存缩放因子 |
+| 05–08 推理校验 | 如何让推理覆盖特殊权重？ | Kimi K3.1、MiniMax 用长输入触发稀疏注意力。DeepSeek V4 Vision、Step5 增加图片请求。Qwen3.5 MXFP8 在首次更新后才推理，HCCL 还检查图复用及权重和缩放因子的地址 |
+| Draft 独立流程 | 只更新草稿模型时要处理哪些参数？ | Qwen3 EAGLE3 / DFlash 与主模型共享嵌入和输出头，DFlash 另查派生投影。DeepSeek V4 MTP / DSpark 将首层映射到 `mtp.0.*`，分别补齐预测层参数 |
 
-现有 packed 用例因跨流分块加载的顺序问题保留跳过标记。DeepSeek Draft 因已有 CI 失败按文件跳过。重构保留这些标记和原因，跳过项不计为验证通过。
+现有 packed 用例因跨流分块加载的顺序问题跳过，DeepSeek Draft 因已有 CI 失败按文件跳过。重构保留跳过原因，不将这些组合计为通过。
 
 ## 2. 重构方式
 
-### 2.1 步骤 01 和 04 · 让入口决定测什么
+沿第一章的流程拆分职责。**入口声明测什么，权重源决定生成什么，公共循环判断每轮是否成功，后端负责怎么传。** 先统一这四部分，再评估能否减少重复准备。
 
-当前要先看 `case.py` 中的 `full_transfer_matrix`，再看 `pytest_qwen_reload_cases()`，最后到执行器里找轮次。以同一条 direct 用例为例，IPC 读取 `distinct_updates`，HCCL 判断 `reload_mode == "direct"`。重载方式相同，更新序列却不同。
+### 2.1 步骤 01 · 在测试入口声明有效组合
 
-删除隐式筛选和 Qwen 包装函数，合并 MiniMax 的重复入口。每个入口直接调用 `pytest_model_cases()`，只展开本组允许的组合。`update_sequence` 记录相对初始种子的偏移量，0 对应 A，1 对应 B。一次 pytest 用例执行完整序列。
+**现状**　`case.py` 先用 `full_transfer_matrix` 筛选组合，Qwen 包装函数再补重载模式。DeepSeek V4.1 在外层装饰器展开模式，MiniMax 为两个型号分别写测试函数。GLM、MiniMax、DeepSeek V4 Vision 未指定重载模式，沿用环境中的 `VLLM_RELOAD_MODE`。
+
+**为什么改**　只看测试入口无法确认会收集哪些组合。例如 Qwen3.5 BF16 的 unpacked 测两种重载方式，packed 只声明 layerwise。直接把所有参数交叉展开，会多出 packed + direct。
+
+**怎么改**
+
+- 删除 `full_transfer_matrix`、`MODEL_CASES`、`DRAFT_MODEL_CASES` 等隐式分组，以及 `pytest_qwen_reload_cases()`、`pytest_qwen38_flash_reload_cases()`、`pytest_qwen_mxfp_reload_cases()` 三个包装函数。
+- Target 统一用 `pytest_model_cases()`。每个后端按有效组合分组，显式传入 `backend`、`model_cases`、`packed_modes`、`reload_modes`。合并 MiniMax 的重复入口，移除 DeepSeek V4.1 的外层重载装饰器。原先未指定模式的入口显式传 `auto`，由运行时选择重载方式。
+- Draft 统一用 `pytest_draft_model_cases()`。IPC 只展开模型，HCCL 再展开打包方式。公共入口统一生成用例 ID 和标记，保留 `skip_reason` 及 packed 跳过原因。
+
+### 2.2 步骤 02–05 · 统一从参数清单生成权重
+
+**现状**　默认权重源、DeepSeek V4.1 和 Step5 已共用 `_sampled_tensor()`，但仍各自实现参数遍历、取值和 `iter_full()`。Step5 还维护 `_cpu_tensors()`，写盘走 CPU，发送时再搬到 NPU。
+
+**为什么改**　三种权重源最终都能给出有序的 `ParamMeta` 列表，后面的遍历规则却要维护三份。以 Step5 为例，即使种子相同，CPU 和 NPU 的随机序列也不同。若写盘时在 CPU 采样、发送时改在 NPU 采样，参考服务和在线服务就会拿到不同权重。
+
+**怎么改**　把三种权重源的共同行为收进 `weight_source.py` 的 `_SampledWeightSource`。写盘和发送都按相同的名称、种子和采样设备生成张量。
+
+| 环节 | 删除或统一的代码 | Step5 保留的差异 |
+| --- | --- | --- |
+| 读取布局 | 统一从 `metadata` 读取有序 `ParamMeta`，删除各子类重复的属性实现 | `_step5_meta_layout()` 在独立进程获取布局 |
+| 生成张量 | 删除重复的 `_make_tensor()`。公共实现先取固定 Buffer 或常量，其余交给 `_sample_tensor()` 按名称和种子采样 | 指定 CPU 采样和归一化参数后缀。`.gamma`、`.ssmax_s`、`.bias` 分别固定为 0.1、1、0 |
+| 准备文件 | `_prepare_checkpoint_dir()` 统一建目录、复制配置和分词器文件 | 写入缩减后的配置，按 256 MiB 分片 |
+| 遍历与发送 | 删除 `_cpu_tensors()` 和重复的遍历循环。`_iter_tensors()` 按顺序生成，`iter_full()` 按需搬到训练端设备 | 写盘直接使用 CPU 张量，只有在线发送才搬到 NPU |
+
+MXFP8 复用 BF16 权重源，在 `MXFPWeightSource` 内完成量化。写盘与发送都调用这套转换，公共采样方法无需识别量化模型。
+
+### 2.3 步骤 04 · 把更新轮次从后端判断改为用例参数
+
+**现状**　`npu_ipc.py` 根据 `distinct_updates` 选择 A → A 或 A → B。`hccl.py` 在 `reload_mode == "direct"` 时执行 A → B → A，其他模式执行 A → A。Qwen3.5 同样使用 direct，两个后端的更新顺序却不同。
+
+**为什么改**　重载模式决定如何加载，更新序列决定每轮发送什么。两者绑定后，给某个模型增加恢复检查也要改后端执行器。
+
+**怎么改**　删除 `distinct_updates`、固定轮数 `UPDATE_ROUNDS` 和 HCCL 按重载模式选轮次的分支。在 2.1 的四个入参之外增加 `update_sequence`，用种子偏移 0、1 表示 A、B。每个参数组合对应一个 pytest 用例，整个序列在同一个在线服务中执行。
 
 ```python
 # ipc/target/test_qwen_ipc.py 中的 unpacked 组，图中选 direct
@@ -74,31 +97,30 @@ pytest_model_cases(
 )
 ```
 
-HCCL 的 layerwise 仍单独声明 A → A。GLM、MiniMax、DeepSeek V4 Vision 显式传 `auto`，由运行时选择重载方式。Draft 用 `pytest_draft_model_cases()` 展开模型，只有 HCCL 额外展开打包方式。
+HCCL 的 layerwise 仍用 A → A。Kimi K3 / K3.1 和 DeepSeek V4 BF16 的 IPC 使用 A → B。
 
-### 2.2 步骤 02–05 · 让写盘和发送共用权重生成规则
+### 2.4 步骤 05–08 · 统一逐轮校验，保留后端发送时序
 
-以 Step5 为例。它从独立进程获得布局，写盘用 CPU 张量，发送用 NPU 张量。这三个差异都不要求它自己维护一套遍历和随机采样流程。
+**现状**　IPC 先保存两轮推理结果，最后调用 `assert_weight_update_matches_reference()` 集中比较。HCCL 自己准备参考结果，每轮发送后立即比较。
 
-| 环节 | 公共方法做什么 | Step5 只提供什么 |
-| --- | --- | --- |
-| 布局 | `make_weight_source()` 默认选 `FixedRandomWeightSource`，各权重源输出有序 `ParamMeta` | `_step5_meta_layout()` 返回名称、形状和类型 |
-| 取值 | `_make_tensor(meta)` 优先取固定 Buffer 和指定常量，其余交给 `_sample_tensor()` 按参数名和种子生成 | CPU 采样、归一化参数后缀和三类固定值 |
-| 写盘 | `_prepare_checkpoint_dir()` 准备目录和资源，`_iter_tensors()` 按顺序逐个产出张量 | 写入缩减后的配置，按 256 MiB 分片 |
-| 发送 | `iter_full()` 复用相同遍历，按需转到训练端设备 | 指定传输设备，写盘时无需搬到 NPU |
+**为什么改**　如果第一轮就加载了错误权重，IPC 仍会执行第二轮。两处分别维护断言，还容易遗漏新增检查，例如不同权重的参考结果必须可区分。
 
-固定种子后，写盘和在线传输的张量名称、顺序、类型、形状、内容都应一致。MXFP8 复用 BF16 权重源，量化转换由 `MXFPWeightSource` 负责，两条路径都使用同一转换。
+**怎么改**　删除 IPC 保存各轮结果再集中断言的逻辑，移除 HCCL 自己维护的参考结果和比较循环。把 `weight_transfer_servers()` 的服务管理和两端的校验流程统一到 `reference_check.py` 的 `run_target_weight_transfer()`。
 
-### 2.3 步骤 05–08 · 公共流程逐轮判定，后端负责发送
+1. **准备参考**　按种子获取独立冷加载结果。模型、量化范围、种子、显存预算、并行度、设备和服务环境相同时才复用。若有 A 和 B，先确认两者的输出可区分。恢复 A 时复用原参考。
+2. **检查初始状态**　在线服务以 dummy 启动。普通用例先确认初始结果与首轮参考不同。MXFP8 的缩放因子尚未初始化，首次更新后再推理。
+3. **逐轮发送**　切换种子、暂停调度，调用后端提供的 `send_update()`。IPC 进入二级休眠，先唤醒权重，完成传输和双端同步后再唤醒 KV Cache。HCCL 在发送成功后恢复调度。
+4. **立即校验**　调用 `generation_signature()` 比较文本和逐 token 对数概率。结果不符就停止，IPC 清理可能正在等待同步的对端进程，HCCL 关闭训练端引擎。
 
-把 IPC 的集中断言与 HCCL 的逐轮比较统一到 `reference_check.py` 的 `run_target_weight_transfer()`。
+例如，第二轮应发 B 却再次发送 A，A → B 和 A → B → A 都应当场失败。A → A 能检查重复加载的稳定性，无法识别这类错误。
 
-1. 按种子准备独立冷加载参考。模型、量化范围、种子、显存预算、并行度、设备和服务环境一致时复用结果。先确认 A、B 的参考可区分，恢复 A 时无需再次启动参考服务。
-2. 启动一个在线服务。普通用例先检查 dummy 与首轮参考不同。MXFP8 保留量化配置，跳过更新前的推理。
-3. 每轮设置种子、暂停调度，调用后端的 `send_update()`。IPC 保留二级休眠、先唤醒权重、两端同步和最后唤醒 KV Cache 的顺序。HCCL 发送成功后恢复调度。随后立即调用 `generation_signature()` 对比本轮结果。
-4. 本轮不匹配就退出。IPC 清理可能在下一次同步处等待的对端进程，HCCL 关闭训练端引擎。发送失败时不提前恢复调度。
+### 2.5 步骤 05 · 复用 Draft 的主模型文件（待验证）
 
-例如第二轮应发 B 却重放 A，A → B 和 A → B → A 都必须在第二轮失败。A → A 只验证重复加载的稳定性，因此保留可区分的更新和恢复用例。
+**现状**　`draft.py` 为参考服务写出 T0 + D1，为在线服务写出 T0 + D0。两份 checkpoint 的主模型 T0 配置和种子相同，只有草稿模型 D0、D1 的权重不同。
+
+**为什么改**　同一份 T0 生成两次、写盘两次。直接共用运行中的服务又会失去独立冷加载对照。
+
+**怎么改**　拟在同一用例内只生成一次 T0 文件，供两套 checkpoint 只读复用，分别准备 D0 和 D1。保留两个服务的独立生命周期。对比修改前后的写盘量和端到端耗时，并确认故意错发或漏写仍能被检出，再决定是否采用。
 
 ## 3. 分阶段修改方案
 
@@ -155,4 +177,4 @@ NEW_CASE = replace(QWEN35_CASE, id="new-text-variant", model="org/new-text-varia
 
 ---
 
-修订记录 · 2026-12-26　以 Qwen3.5 对照现状与目标流程，按步骤说明复用边界、阶段分工和 CI 接入方式。
+修订记录 · 2026-12-26　按步骤合并同类模型差异，逐项说明重构前的现状、原因、删减内容和复用范围。
