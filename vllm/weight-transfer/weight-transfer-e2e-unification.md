@@ -151,22 +151,28 @@ Draft 保留 `draft.py` 的独立流程。冷加载 T0 + D1，在线启动 T0 + 
 
 ## 5. 新增模型如何接入 CI
 
-**默认只改模型声明和对应测试入口。** 以下示例基于第二章的统一入口。新变体与 Qwen3.5 BF16 的布局及缩模配置相同，只测 IPC unpacked 的两种重载模式。模型仓库名为占位符。
+**新模型独立声明配置，测试组合相同时复用已有入口。** 以新增一个 Qwen 系列纯文本模型为例。假设它支持默认权重源，层数由顶层的 `num_hidden_layers` 控制。模型仓库名为占位符。
 
-在 `case.py` 复用已有声明，使用独立的 ID 和模型路径。
+**第一步，在 `case.py` 新建 `WeightUpdateModelCase`。** 填写用例 ID、模型路径和该模型的缩模配置，其余字段沿用默认值。
 
 ```python
-NEW_CASE = replace(QWEN35_CASE, id="new-text-variant", model="org/new-text-variant")
+NEW_QWEN_CASE = WeightUpdateModelCase(
+    id="qwen-new-text",
+    model="org/qwen-new-text",
+    hf_overrides={"num_hidden_layers": 4},
+)
 ```
 
-在 `ipc/target/test_qwen_ipc.py` 导入 `NEW_CASE`，只改已有 unpacked 参数组中的一行。
+只有确认变体能沿用原模型的配置和适配逻辑时，才考虑用 `replace()`。例如，直接复制 `QWEN35_CASE` 会带入 `text_config` 和 `model.language_model.` 权重前缀，本例的纯文本模型不需要这两项。
+
+**第二步，在 `ipc/target/test_qwen_ipc.py` 导入 `NEW_QWEN_CASE`。** 本例与第二章的 Qwen3.5 IPC unpacked 组使用相同的重载模式和更新序列，只需将新模型加入该组的 `model_cases`。
 
 ```diff
 -    model_cases=(QWEN35_CASE,),
-+    model_cases=(QWEN35_CASE, NEW_CASE),
++    model_cases=(QWEN35_CASE, NEW_QWEN_CASE),
 ```
 
-预期只增加两个 IPC 节点，原有模型、打包组合及 HCCL 用例保持不变。若只需 direct，单独声明一个仅含 direct 的参数组。
+预期只新增 layerwise 和 direct 两个 IPC 用例，均执行 A → A。packed 和 HCCL 用例保持不变。若重载模式或更新序列不同，单独调用 `pytest_model_cases()` 声明一组。
 
 ![新增模型的接入决策。依次判断是否需要布局转换、特殊权重源或新测试文件](assets/e2e/model-onboarding.png)
 
@@ -177,4 +183,4 @@ NEW_CASE = replace(QWEN35_CASE, id="new-text-variant", model="org/new-text-varia
 
 ---
 
-修订记录 · 2026-12-26　按步骤合并同类模型差异，逐项说明重构前的现状、原因、删减内容和复用范围。
+修订记录 · 2026-12-26　合并同类模型差异，说明各项重构的原因和改法。新增模型示例改为独立声明 `WeightUpdateModelCase`，明确复用测试组合的条件。
