@@ -58,15 +58,13 @@ pytest 收集时只确定用例参数。执行时，`make_weight_source()` 读�
 
 **方案**　去掉隐式分组和模型专用包装函数。IPC、HCCL 各自选择执行器和支持的组合，公共函数只展开声明的组合，生成用例 ID 和标记。
 
-- **Target**　阶段二草稿中，每组向 `pytest_model_cases()` 传入 `backend`、`model_cases`、`packed_modes`、`reload_modes`。GLM、MiniMax 和 DeepSeek V4 Vision 的 IPC 显式传 `auto`，避免继承父进程的设置。
+- **Target**　每组向 `pytest_model_cases()` 传入 `model_cases`、`packed_modes`、`reload_modes`。GLM、MiniMax 和 DeepSeek V4 Vision 的 IPC 显式传 `auto`，避免继承父进程的设置。
 - **Draft**　`pytest_draft_model_cases()` 为 IPC 展开模型，HCCL 还展开打包方式并保留 ACLGraph 标识。
 - **跳过规则**　整个 Target 模型不适用时使用 `skip_reason`。只影响某个组合或文件的限制留在对应范围内。
 
-#### 哪一层指定 `backend`（精简建议，待确认）
+#### 哪一层指定 `backend`
 
-Target 的 IPC 和 HCCL 文件分别调用各自的执行器。`pytest_model_cases()` 只检查后端名是否合法，返回的参数不包含 `backend`。即使 IPC 文件误填 `"hccl"`，用例仍会执行 IPC。
-
-建议只移除 Target 收集阶段的 `backend`，由执行器指定实际后端。保留以下两处有实际用途的参数。
+Target 的测试文件通过调用 IPC 或 HCCL 执行器选择后端。`pytest_model_cases()` 只展开组合，无需再传 `backend`。这样可以避免收集时声明 HCCL，执行时却调用 IPC。
 
 - **在线服务**　`npu_ipc.py` 和 `hccl.py` 分别向公共服务逻辑传入 `"npu_ipc"` 和 `"hccl"`。阶段二经 `weight_transfer_servers()`，阶段五经 `run_target_weight_transfer()`，最终都由 `live_update_serve_args()` 写入 `--weight-transfer-config`。冷加载参考服务不配置传输后端。
 - **Draft 收集**　`pytest_draft_model_cases()` 根据后端决定返回 `case` 还是 `(case, packed)`，并检查打包配置。删掉这个判断会丢失入口约束。
@@ -113,12 +111,11 @@ MXFP8 复用 BF16 权重源，在 `MXFPWeightSource` 内完成量化。公共采
 
 **HCCL 能用 `auto`，为什么还显式指定重载模式？** HCCL 负责传输，vLLM 在运行时选择加载路径。用 `auto` 替换 `direct`，即使最后走了 direct，测试也只会重复发送 A，失去切换到 B 再恢复 A 的检查。因此阶段二保留两种显式模式，分别覆盖 direct 和 layerwise。
 
-**方案**　阶段五用 `update_sequence` 独立声明每轮相对初始种子的偏移量，去掉 IPC 的 `distinct_updates` 和 HCCL 按重载模式选择轮次的分支。整个序列在同一个在线服务中执行。下面按阶段五草稿展示第一章的两组声明，仍含 2.1 节建议精简的 `backend`。
+**方案**　阶段五用 `update_sequence` 独立声明每轮相对初始种子的偏移量，去掉 IPC 的 `distinct_updates` 和 HCCL 按重载模式选择轮次的分支。整个序列在同一个在线服务中执行。以下是第一章两组用例在阶段五的声明。
 
 ```python
 # ipc/target/test_qwen_ipc.py 中的 unpacked 组，图中选 direct
 pytest_model_cases(
-    backend="npu_ipc",
     model_cases=(QWEN35_CASE,),
     packed_modes=(False,),
     reload_modes=("layerwise", "direct"),
@@ -127,7 +124,6 @@ pytest_model_cases(
 
 # hccl/target/test_qwen_hccl.py 中的 unpacked direct 组
 pytest_model_cases(
-    backend="hccl",
     model_cases=(QWEN35_CASE,),
     packed_modes=(False,),
     reload_modes=("direct",),
