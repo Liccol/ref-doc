@@ -21,6 +21,11 @@
 
 ![现状。Qwen3.5 BF16 在 IPC 和 HCCL 中的八个步骤及主要函数](assets/e2e/qwen35-current-flow.png)
 
+**训练端在哪里运行？** 两条链路都由 `weight_transfer_servers()` 先取得冷加载参考，再启动在线推理服务。第 06 步的区别在于训练端如何使用设备。
+
+- **HCCL**　pytest 进程在第二张卡上调用 `create_hccl_trainer()`。训练端与第一张卡上的 TP1 推理端建立 HCCL 通信组，不再拉起训练进程。
+- **IPC**　TP2 推理端占用两张卡。pytest 进程负责第一张卡，`mp.spawn()` 启动 `_ipc_trainer_peer()` 负责第二张卡。两个训练进程通过 Gloo 汇总句柄，各自在本地生成权重。
+
 ### 1.2 跟踪一份权重，从参数名到推理结果
 
 pytest 收集时只确定用例参数。执行时，`make_weight_source()` 读取 `text_config`，在 meta 设备构造无实际权重的模型，取得参数和 Buffer 的名称、形状和类型。下面跟踪第 0 层的 `gate_up_proj`，展开后只看**专家 0 的 gate 投影**。
@@ -76,6 +81,12 @@ Target 的测试文件通过调用 IPC 或 HCCL 执行器选择后端。`pytest_
 `make_weight_source()` 默认创建 `FixedRandomWeightSource`。只有默认流程无法提供所需权重时，才通过 `weight_source_factory` 指定其他实现。以下调整限定在默认布局构造路径。继续使用同一个 `WeightUpdateModelCase`，暂不引入 `CheckpointLayout` 或模型专属的 Case 子类。
 
 **问题**　`FixedRandomWeightSource.__init__()` 在展开前改前缀、展开后改名。GLM 的模型构造还负责拆卷积，Vision 和 Draft 又分别提供了追加和改写参数列表的入口。新增模型时，同一种转换有多处可选。
+
+下图放大第一章的步骤 02–03，图内独立编号。沿中列看 MiniMax M3 第 3 层的 `gate_up_proj` 如何拆成 16 条记录，再跟踪专家 0 的 gate 投影。右列是同一步骤的其他处理方式，橙色标记对应下方计划。
+
+![MiniMax M3 的参数布局转换。左列是方法，中列追踪一条融合参数的名称、形状和数量，右列列出其他模型的差异](assets/e2e/minimax-m3-parameter-layout.png)
+
+图中第 07、08 步分别计算形状和名称，两者都读取展开后的原名。修正专家宽度时仍需识别 `gate_proj`，不能把改名后的 `w1` 传给 `resize_expert_shape()`。
 
 **修改计划**　`case.py` 声明配置，`checkpoint_adapters.py` 实现局部转换，`weight_source.py` 负责调用顺序。以下四项可独立提交。
 
@@ -150,6 +161,8 @@ pytest_model_cases(
 3. **逐轮发送**　切换种子、暂停调度，调用后端提供的 `send_update()`。IPC 进入二级休眠，先唤醒权重，完成传输和双端同步后再唤醒 KV Cache。HCCL 在发送成功后恢复调度。
 4. **立即校验**　调用 `generation_signature()` 比较文本和逐 token 对数概率。结果不符就停止，IPC 清理可能正在等待同步的对端进程，HCCL 关闭训练端引擎。
 
+**Qwen3.5 MXFP8 的 HCCL 附加检查**　用例在服务启动前启用 worker 扩展。`check_graph_reuse` 要求每轮推理都重放已有计算图，且没有重新捕获。`snapshot_method="snapshot_mxfp8_projection"` 对比更新前后同一个投影的权重和缩放因子地址。地址稳定只能说明存储位置没有改变，权重是否生效仍要看推理结果。
+
 A → A 能检查重复加载的稳定性。若第二轮漏写，输出仍可能符合预期。需要检测旧权重重放时，应选择包含 B 的序列。
 
 ### 2.5 步骤 05 · 复用 Draft 的主模型文件（待验证）
@@ -220,4 +233,4 @@ NEW_QWEN_CASE = WeightUpdateModelCase(
 
 ---
 
-修订记录 · 2026-12-28　补充参数布局精简方案、等价性验收条件和后端参数的职责划分。
+修订记录 · 2026-12-28　图解 MiniMax M3 参数布局转换，说明 IPC 与 HCCL 训练端的设备分工及 MXFP8 附加检查。
