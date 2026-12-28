@@ -58,11 +58,41 @@ pytest 收集时只确定用例参数。执行时，`make_weight_source()` 读�
 
 **方案**　去掉隐式分组和模型专用包装函数。IPC、HCCL 各自选择执行器和支持的组合，公共函数只展开声明的组合，生成用例 ID 和标记。
 
-- **Target**　每组向 `pytest_model_cases()` 传入 `backend`、`model_cases`、`packed_modes`、`reload_modes`。GLM、MiniMax 和 DeepSeek V4 Vision 的 IPC 显式传 `auto`，避免继承父进程的设置。
+- **Target**　阶段二草稿中，每组向 `pytest_model_cases()` 传入 `backend`、`model_cases`、`packed_modes`、`reload_modes`。GLM、MiniMax 和 DeepSeek V4 Vision 的 IPC 显式传 `auto`，避免继承父进程的设置。
 - **Draft**　`pytest_draft_model_cases()` 为 IPC 展开模型，HCCL 还展开打包方式并保留 ACLGraph 标识。
 - **跳过规则**　整个 Target 模型不适用时使用 `skip_reason`。只影响某个组合或文件的限制留在对应范围内。
 
+#### 哪一层指定 `backend`（精简建议，待确认）
+
+Target 的 IPC 和 HCCL 文件分别调用各自的执行器。`pytest_model_cases()` 只检查后端名是否合法，返回的参数不包含 `backend`。即使 IPC 文件误填 `"hccl"`，用例仍会执行 IPC。
+
+建议只移除 Target 收集阶段的 `backend`，由执行器指定实际后端。保留以下两处有实际用途的参数。
+
+- **在线服务**　`npu_ipc.py` 和 `hccl.py` 分别向公共服务逻辑传入 `"npu_ipc"` 和 `"hccl"`。阶段二经 `weight_transfer_servers()`，阶段五经 `run_target_weight_transfer()`，最终都由 `live_update_serve_args()` 写入 `--weight-transfer-config`。冷加载参考服务不配置传输后端。
+- **Draft 收集**　`pytest_draft_model_cases()` 根据后端决定返回 `case` 还是 `(case, packed)`，并检查打包配置。删掉这个判断会丢失入口约束。
+
 ### 2.2 步骤 02–05 · 统一从参数清单生成权重
+
+#### 2.2.1 构造参数清单（阶段三扩展方案，待实现）
+
+`make_weight_source()` 默认创建 `FixedRandomWeightSource`。只有默认流程无法提供所需权重时，才通过 `weight_source_factory` 指定其他实现。以下调整限定在默认布局构造路径。继续使用同一个 `WeightUpdateModelCase`，暂不引入 `CheckpointLayout` 或模型专属的 Case 子类。
+
+**问题**　`FixedRandomWeightSource.__init__()` 在展开前改前缀、展开后改名。GLM 的模型构造还负责拆卷积，Vision 和 Draft 又分别提供了追加和改写参数列表的入口。新增模型时，同一种转换有多处可选。
+
+**修改计划**　`case.py` 声明配置，`checkpoint_adapters.py` 实现局部转换，`weight_source.py` 负责调用顺序。以下四项可独立提交。
+
+| 调整 | 具体改法 | 必须保持的行为 |
+| --- | --- | --- |
+| 1. 统一名称转换 | 删除 `checkpoint_model_prefix`。Qwen3.5 和 Qwen3.8 共享前缀转换，MiniMax 将前缀处理并入已有的 `checkpoint_name_map` | 参数先展开，再用展开后的原名修正形状，最后改名。Buffer 和固定值字典使用同一映射。Qwen 的 `lm_head.weight` 保持原名 |
+| 2. 分离 GLM 构造与拆分 | `meta_model_builder` 只构造文本骨干和输出头。将 KDA 的 `conv1d.weight` 拆为 Q、K、V 的逻辑移至 `checkpoint_param_expander`，其他参数复用通用展开 | 对照原模型注册顺序，检查三个卷积相对其他参数的位置。若原位展开改变顺序且无法简单保持，保留原构造方式 |
+| 3. 统一整表适配 | 删除 `extra_param_builder`。DeepSeek V4 Vision 通过 `checkpoint_parameter_adapter` 在已有列表末尾追加视觉参数。Draft 继续用它筛选、增删和调整参数 | 追加项已使用最终名称，不再改名。保持视觉参数的追加顺序及 `bias_vl` 的 FP32 类型 |
+| 4. 明确调用顺序 | 将嵌套推导式改为先遍历原始参数、再遍历展开结果的循环。补全整表适配函数的输入和返回类型 | 单参数展开只处理名称和形状。合并 Buffer 后才执行整表适配，最后检查列表非空、名称唯一并按原顺序生成 `ParamMeta` |
+
+**为什么必须先展开？** MiniMax 的融合参数以 `.mlp.experts.gate_up_proj` 结尾。先改成 `.block_sparse_moe.` 会让通用展开函数无法识别它。正确顺序是先拆出 `.mlp.experts.0.gate_proj.weight`，再映射为 `.block_sparse_moe.experts.0.w1.weight`。
+
+**验收**　逐项对照改造前后的有序 `ParamMeta`、固定 Buffer 和同种子张量内容。保持分片索引及相同打包配置下的分块边界一致。对 Qwen3.5 MXFP8 还要核对最终名称匹配到的量化投影。只比较参数数量或名称集合会漏掉顺序变化。
+
+#### 2.2.2 按清单生成张量（阶段三草稿）
 
 **现状与问题**　默认权重源、DeepSeek V4.1 和 Step5 都能提供有序的 `ParamMeta`，却各自维护遍历和采样逻辑。即使种子相同，CPU 和 NPU 的随机序列也不同。若 Step5 写盘和发送时使用的采样设备不同，参考服务和在线服务就会拿到不同权重。
 
@@ -83,7 +113,7 @@ MXFP8 复用 BF16 权重源，在 `MXFPWeightSource` 内完成量化。公共采
 
 **HCCL 能用 `auto`，为什么还显式指定重载模式？** HCCL 负责传输，vLLM 在运行时选择加载路径。用 `auto` 替换 `direct`，即使最后走了 direct，测试也只会重复发送 A，失去切换到 B 再恢复 A 的检查。因此阶段二保留两种显式模式，分别覆盖 direct 和 layerwise。
 
-**方案**　阶段五用 `update_sequence` 独立声明每轮相对初始种子的偏移量，去掉 IPC 的 `distinct_updates` 和 HCCL 按重载模式选择轮次的分支。整个序列在同一个在线服务中执行。下面两组声明对应第一章的示例。
+**方案**　阶段五用 `update_sequence` 独立声明每轮相对初始种子的偏移量，去掉 IPC 的 `distinct_updates` 和 HCCL 按重载模式选择轮次的分支。整个序列在同一个在线服务中执行。下面按阶段五草稿展示第一章的两组声明，仍含 2.1 节建议精简的 `backend`。
 
 ```python
 # ipc/target/test_qwen_ipc.py 中的 unpacked 组，图中选 direct
@@ -138,7 +168,7 @@ A → A 能检查重复加载的稳定性。若第二轮漏写，输出仍可能
 | --- | --- | --- |
 | 一 · 模型配置与元数据 | `#26932` 已合入 | GLM 构造独立适配，复用 vLLM `ParamMeta`，保持名称、形状、类型和权重内容一致 |
 | 二 · 统一测试入口 | `#27814` 草稿 | 保留 Target 和 Draft 的组合、顺序、标记和跳过原因，说明用例 ID 变化 |
-| 三 · 统一权重生成 | `#27263` 草稿 | 固定种子下，写盘和发送的权重一致，固定 Buffer、分片和索引正确 |
+| 三 · 统一权重生成 | `#27263` 草稿 | 固定种子下写盘和发送的权重一致。2.2.1 的布局精简另行验证，未包含在该草稿中 |
 | 四 · 减少重复准备 | 方案待验证 | 复用只读文件后仍能检出错发和漏写，比较写盘量与端到端耗时 |
 | 五 · 统一轮次与校验 | `#28621` 草稿 | 轮次独立于重载模式，误用旧权重时当轮失败，恢复 A 时重新发送 |
 
@@ -153,7 +183,8 @@ A → A 能检查重复加载的稳定性。若第二轮漏写，输出仍可能
 | 差异 | 优先复用的位置 | 何时才增加局部实现 |
 | --- | --- | --- |
 | 缩模、输入、启动参数 | `case.py` 的 `hf_overrides`、`prompts`、`image_prompt`、`extra_server_args` | 数值和配置变化只改用例数据 |
-| 模型构造、改名、拆分 | `checkpoint_adapters.py` 的已有转换函数 | 缺少自动映射才提供 `meta_model_builder`。只有名称不同就只提供 `checkpoint_name_map` |
+| 获取原始布局 | 用 `meta_config_attribute` 选择子配置，默认通过 `AutoModelForCausalLM` 建模 | 缺少自动映射时使用 `meta_model_builder`。能直接推导形状且无需从模型读取 Buffer 时，使用 `checkpoint_shape_builder` 跳过建模 |
+| 转换参数布局 | `checkpoint_adapters.py` 中的已有转换函数 | 单项拆分用 `checkpoint_param_expander`，改名用 `checkpoint_name_map`，调整完整清单用 `checkpoint_parameter_adapter` |
 | 固定值、布局来源、量化 | `weight_source.py` 的默认权重源与公共采样方法 | 仅固定 Buffer 不同就继承默认权重源并覆盖 `_fixed_buffer_values()`。用 `weight_source_factory` 选择权重源，继续复用公共遍历 |
 | 通信、显存、校验 | `npu_ipc.py`、`hccl.py`、`reference_check.py` | 新模型沿用后端时序和判据。确有新观察项时，按需启用独立检查 |
 
@@ -193,4 +224,4 @@ NEW_QWEN_CASE = WeightUpdateModelCase(
 
 ---
 
-修订记录 · 2026-12-28　与 RFC `#27539` 对齐，明确重载模式、更新序列和模型适配的职责。
+修订记录 · 2026-12-28　补充参数布局精简方案、等价性验收条件和后端参数的职责划分。
