@@ -1,6 +1,6 @@
 # Ascend 接入与 MiniMax-M3.1-Flash 的边界
 
-本文承接 [LoRA 主链路](README.md)。vLLM 固定为 `c410543d9ffff03f5f6c4a8c0ae1d3ad082c4a15`，Ascend 固定为 `7a7ed073c481d5e3a2fc2194c5b879efb2d373c0`。本文只描述这些提交，不包含本地开发分支新增实现。
+本文承接 [LoRA 主链路](README.md)。当前适配范围和提交建议见[第 6 节](#m31-plan)。前五节保留早期基线，vLLM 固定为 `c410543d9ffff03f5f6c4a8c0ae1d3ad082c4a15`，Ascend 固定为 `7a7ed073c481d5e3a2fc2194c5b879efb2d373c0`。
 
 ## 1. Ascend 复用上游哪些部分
 
@@ -101,3 +101,41 @@ Ascend 的 [`minimax_m3.py`](https://github.com/vllm-project/vllm-ascend/blob/7a
 - 用真实 manager 验证 adapter 名称映射、权重加载与请求路由，再做 NPU 数值测试。
 
 这些是从固定提交得出的适配要求，不是已经通过端到端验收的功能声明。
+
+<a id="m31-plan"></a>
+
+## 6. MiniMax-M3.1-Flash BF16 开发规划（2026-12-28）
+
+优先推进 [Ascend #23153](https://github.com/vllm-project/vllm-ascend/pull/23153) 的模型适配。只在 `m31-lora` 开发，保留通用 manager 和通信实现。已关闭的 [#24135](https://github.com/vllm-project/vllm-ascend/pull/24135) 用于追溯历史问题。目标是 BF16 语言模型推理，先验证 eager，再单列并行与混批能力。本文记录开发决策，未宣称新版 NPU 验收通过。
+
+### 配套与公共能力
+
+以 [Ascend 516655d68](https://github.com/vllm-project/vllm-ascend/commit/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f) 的 [main 配套](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/.github/vllm-main-verified.commit) 和 [release 配套](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/.github/vllm-release-tag.commit) 为准，分别为 vLLM `a2bf3a188a`、`v0.36.0`（`770a0d5eab`）。[公共问题清单 #23427](https://github.com/vllm-project/vllm-ascend/issues/23427) 描述的是更早的基线。
+
+| 历史问题 | 当前代码和开发决策 |
+| --- | --- |
+| 空闲 DP 的 dummy forward 覆盖真实权重 | 两套配套都包含 [vLLM #66486](https://github.com/vllm-project/vllm/pull/66486)。[Ascend 空闲调用](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/vllm_ascend/worker/worker.py#L1465-L1481) 已传入零个活跃 adapter。复测连续空闲后的输出和槽位。 |
+| 跨 DP 槽位和驻留 | 两套配套都包含 [vLLM #73030](https://github.com/vllm-project/vllm/pull/73030)。[静态管理器](https://github.com/vllm-project/vllm/blob/a2bf3a188a584643c9e5ef558afa33badbae3959/vllm/lora/dp_manager.py#L16-L126) 要求内部均衡、关闭动态更新、CPU 与设备槽位数相同。采用固定 ID 和路径，不恢复每步 CPU 同步。 |
+| 远端 token 与专家行对应 | [AllToAll 交换槽位](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/vllm_ascend/lora/fused_moe.py#L137-L161) 需单测空闲接收方。[AllGather 的 DP>1 检查](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/vllm_ascend/lora/fused_moe.py#L203-L216) 仍要求聚合的逐 token 槽位和协调信息。跟踪 [#28007](https://github.com/vllm-project/vllm-ascend/pull/28007) 与 [#27588](https://github.com/vllm-project/vllm-ascend/pull/27588)，区分 FULL 与 FlashComm1。 |
+| MLA 引用、投影选择、非连续输入和窄输出 | [#24520](https://github.com/vllm-project/vllm-ascend/pull/24520)、[#25051](https://github.com/vllm-project/vllm-ascend/pull/25051)、[#26184](https://github.com/vllm-project/vllm-ascend/pull/26184) 已合入。复用现有逻辑，分别验证 A3 单槽 packed 和 A3/A5 Triton 路径。 |
+| 批大小导致数值差异 | [vLLM #70791](https://github.com/vllm-project/vllm/pull/70791) 改动上游 MoE Triton kernel。Ascend 的 LoRA kernel 和 MiniMax GBSA 需要分别定位。先测未启用 LoRA 的 base，再测零增量和非零 A/B。逐请求 GBSA 仅用于定位，进入生产前要有同环境的吞吐与时延对比。 |
+| 包装后重载基座 | [vLLM #74234](https://github.com/vllm-project/vllm/pull/74234) 已进入配套 main，[重载生命周期](https://github.com/vllm-project/vllm/blob/a2bf3a188a584643c9e5ef558afa33badbae3959/vllm/model_executor/model_loader/reload/lifecycle.py#L33-L81) 负责临时解包和恢复。[`v0.36.0`](https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/model_executor/model_loader/reload/lifecycle.py#L26-L45) 缺少这部分。固定基座优先，重载单列验证。若 release 仍需兼容，在对应代码标注上游提交和移除条件。 |
+
+### 上游与 Ascend 分工
+
+[vLLM #63323](https://github.com/vllm-project/vllm/pull/63323) 仍是开放草稿。其 [wrapper](https://github.com/vllm-project/vllm/blob/4917985161655ab0ca549f8b6e07ead88338d078/vllm/lora/layers/custom_layer.py#L93-L136) 和 NVIDIA 模型入口实现了五段映射、dense 三段边界和 VL 语言模型接入。优先协助原 PR 同步主线、复用新版重载生命周期，补 M3.1 全稀疏布局与 M3 混合布局的测试。可以参考已合入的 [Step5](https://github.com/vllm-project/vllm/pull/62498) 和 [Muse Spark](https://github.com/vllm-project/vllm/pull/70094) 实现。原 PR 无法继续维护时再考虑接续提交，保留作者归属和关联记录。
+
+Ascend 使用[独立投影类](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/vllm_ascend/models/minimax_m3/msa_m3.py#L1740-L1794)。BF16 的 Q/K/V 和 Index Q/K 融合在一层内。普通 TP 下 Index Q 跟随 KV，启用 [Indexer CP](https://github.com/vllm-project/vllm-ascend/pull/24194) 后每个 rank 读取全部 Index Q。LoRA B 必须与[基座实际加载规则](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/vllm_ascend/models/minimax_m3/msa_m3.py#L1879-L1888)一致，Index K 始终复制。优先通过[已有注册入口](https://github.com/vllm-project/vllm-ascend/blob/516655d68d0fc30b5c9d2fa8c4b39fc19b3c685f/vllm_ascend/lora/utils.py#L352-L369) 在模型侧注册。即使 #63323 合入，也要在两套配套中验证具体类型、分片和执行路径后才能删除本地实现。
+
+### 建议执行顺序
+
+1. **P0，恢复模型级回归。** 先验证 TP2 非零 rank 在 Indexer CP 开关下的 Index Q/K 权重值和增量，再覆盖 TP1、TP4。保留原有错误输入断言，更新旧测试构造的配置以匹配当前接口。确认文字和 VL 入口均命中语言模型，确认未启用 LoRA 的路径不变。
+2. **P1，验证两个配套。** M3.1-Flash BF16 先用代表性减层权重逐项验证 Q/K/V/O、Indexer、实际存在的 MLP、共享与路由专家，再补 TP2 EP2。M3 用于 dense 与 sparse 共存的回归。用非零低秩权重和零增量对照，验证实际 wrapper、每个 rank 的切片、adapter 切换和输出。独立 BF16 数值参考与同版本、同精度的独立 merged 模型分开记录，逐 token 差异单列。
+3. **P2，验证服务。** 先 DP1 做动态加载、卸载、同 ID 更新。再用 AsyncLLM 或 vllm serve 做 TP2 DP2 EP4，静态 A/B 分配不同 ID，预留至少两个槽位。固定同一 prompt 和贪心参数，逐条对比 base/A/B 单发与混批的 token ID，覆盖单边空闲、远端专家和 padding。先验证 eager AllToAll，FULL AllGather 单独报告。单请求结果不能替代混批证据。
+4. **P3，按首个分歧定位。** 对照 [MindSpeed-Agent 的 LoRA 验证流程](https://gitcode.com/qq_45570708/MindSpeed-Agent_9400/tree/e0068954ca6acdb40f6a7c734f7059281eca6c1c/skills/model-optimization/validation/vllm-lora-adaptation)，先检查采集器的 adapter 身份、专家证据及清单去重。正式状态、产品数值和服务一致性分开汇报。对仍然复现的公共问题，优先向已有 PR 提供最小复现。
+
+## 修订记录
+
+| 日期 | 修订内容 |
+| --- | --- |
+| 2026-12-28 | 保留早期调用链基线，补充双版本公共修复盘点、Indexer CP 分片规则、上游协作路线和 BF16 验证计划。 |
