@@ -166,7 +166,7 @@
         <mxCell id="sampleA" parent="sample" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=18;html=0;fillColor=#E7F1FF;strokeColor=none;strokeWidth=1.2;" value="">
           <mxGeometry x="22" y="105" width="487" height="104" as="geometry" />
         </mxCell>
-        <mxCell id="sKeyA" parent="sampleA" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=21;fontStyle=1;fontColor=#1855A0;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="A   /   seed = 20260915">
+        <mxCell id="sKeyA" parent="sampleA" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=21;fontStyle=1;fontColor=#1855A0;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="A   /   seed = s">
           <mxGeometry x="14" y="5" width="410" height="31" as="geometry" />
         </mxCell>
         <mxCell id="sA0" parent="sampleA" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=14;html=0;fillColor=#FFFFFF;strokeColor=none;strokeWidth=1.2;" value="">
@@ -193,7 +193,7 @@
         <mxCell id="sampleB" parent="sample" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=18;html=0;fillColor=#DDF5F0;strokeColor=none;strokeWidth=1.2;" value="">
           <mxGeometry x="523" y="105" width="487" height="104" as="geometry" />
         </mxCell>
-        <mxCell id="sKeyB" parent="sampleB" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=21;fontStyle=1;fontColor=#00685F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="B   /   seed = 20260916">
+        <mxCell id="sKeyB" parent="sampleB" vertex="1" style="text;html=0;fontFamily=Consolas;fontSize=21;fontStyle=1;fontColor=#00685F;whiteSpace=nowrap;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;convertToSvg=1;spacing=0;spacingLeft=0;rotatable=0;connectable=0;" value="B   /   seed = s + 1">
           <mxGeometry x="14" y="5" width="410" height="31" as="geometry" />
         </mxCell>
         <mxCell id="sB0" parent="sampleB" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=14;html=0;fillColor=#FFFFFF;strokeColor=none;strokeWidth=1.2;" value="">
